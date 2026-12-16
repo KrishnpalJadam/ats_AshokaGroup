@@ -7,6 +7,7 @@ export { DataTable } from './DataTable';
 export { Dropdown } from './Dropdown';
 export { EmptyState } from './EmptyState';
 export { Input } from './Input';
+export { KnowledgeBaseChatbot } from './KnowledgeBaseChatbot';
 export { Modal } from './Modal';
 export { ModulePlaceholder } from './ModulePlaceholder';
 export { PageHeader } from './PageHeader';

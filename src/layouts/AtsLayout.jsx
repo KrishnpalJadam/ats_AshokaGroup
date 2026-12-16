@@ -15,7 +15,16 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Avatar, Badge, BrandLogo, Button, Card, Dropdown, EmptyState } from '../components';
+import {
+  Avatar,
+  Badge,
+  BrandLogo,
+  Button,
+  Card,
+  Dropdown,
+  EmptyState,
+  KnowledgeBaseChatbot,
+} from '../components';
 import { ATS_NAV_ITEMS, PORTAL_LINKS } from '../config/navigation';
 import { ROUTES } from '../config/routes';
 import { useAtsData } from '../hooks/useAtsData';
@@ -449,6 +458,8 @@ export function AtsLayout() {
           <span>ATS v1.0.0 &middot; Ashoka Group Recruitment Suite</span>
         </footer>
       </div>
+
+      {hasAtsAccess && <KnowledgeBaseChatbot />}
     </div>
   );
 }
