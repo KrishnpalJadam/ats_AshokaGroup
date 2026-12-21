@@ -3,14 +3,17 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Input } from '../../components';
 import { ROUTES } from '../../config/routes';
+import { apiRequest } from '../../services/api';
 import { isValidEmail } from '../../utils';
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
 
@@ -19,20 +22,33 @@ export function ForgotPasswordPage() {
       return;
     }
 
-    setSubmitted(true);
+    setSubmitting(true);
+    try {
+      const res = await apiRequest('/auth/forgot-password', {
+        method: 'POST',
+        body: { email: email.trim() },
+        auth: false,
+      });
+      setResetToken(res?.resetToken || '');
+      setSubmitted(true);
+    } catch (err) {
+      setError(err.message || 'Unable to process password reset request.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submitted) {
-    const resetHref = `${ROUTES.RESET_PASSWORD}?token=mock-reset-token&email=${encodeURIComponent(
-      email.trim(),
-    )}`;
+    const resetHref = `${ROUTES.RESET_PASSWORD}?token=${encodeURIComponent(
+      resetToken,
+    )}&email=${encodeURIComponent(email.trim())}`;
 
     return (
       <div className="auth-card">
         <div className="auth-card__header">
           <h2 className="auth-card__title">Check your inbox</h2>
           <p className="auth-card__subtitle">
-            If an account matches <strong>{email}</strong>, a mock password reset link has been
+            If an account matches <strong>{email}</strong>, a password reset link has been
             prepared.
           </p>
         </div>
@@ -41,14 +57,13 @@ export function ForgotPasswordPage() {
           <div className="auth-alert auth-alert--success" role="status">
             <CheckCircle2 size={17} style={{ flexShrink: 0, marginTop: 2 }} />
             <span>
-              Mock email dispatched. Use the button below to continue directly to the Reset Password
-              screen.
+              Reset token generated. Use the button below to continue to the Reset Password screen.
             </span>
           </div>
 
           <Link to={resetHref}>
             <Button variant="primary" size="lg" fullWidth>
-              Proceed to Reset Password (Mock)
+              Proceed to Reset Password
             </Button>
           </Link>
 
@@ -89,8 +104,8 @@ export function ForgotPasswordPage() {
           leftIcon={<Mail size={16} />}
         />
 
-        <Button type="submit" variant="primary" size="lg" fullWidth>
-          Send Reset Link
+        <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
+          {submitting ? 'Sending...' : 'Send Reset Link'}
         </Button>
       </form>
 

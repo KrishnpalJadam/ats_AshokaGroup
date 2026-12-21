@@ -29,6 +29,7 @@ import {
 import { ROUTES } from '../../../config/routes';
 import { useAtsData } from '../../../hooks/useAtsData';
 import { useWorkspace } from '../../../hooks/useWorkspace';
+import { uploadFileToCloud } from '../../../services/api';
 import { OFFER_STATUSES } from '../../../types';
 import { formatDate, formatDateTime } from '../../../utils';
 
@@ -116,6 +117,7 @@ export function OffersPage({ embedded = false } = {}) {
     }
     setUploadError('');
     setSelectedFile({
+      rawFile: file,
       name: file.name,
       sizeLabel: formatFileSize(file.size),
       type: file.type,
@@ -123,7 +125,7 @@ export function OffersPage({ embedded = false } = {}) {
     });
   };
 
-  const handleUploadOffer = (event) => {
+  const handleUploadOffer = async (event) => {
     event.preventDefault();
     if (!selectedAppId) {
       setUploadError('Please select a candidate.');
@@ -134,12 +136,23 @@ export function OffersPage({ embedded = false } = {}) {
       return;
     }
 
+    let uploadedUrl = selectedFile.url;
+    if (selectedFile.rawFile) {
+      try {
+        const cloudRes = await uploadFileToCloud(selectedFile.rawFile, 'offers');
+        uploadedUrl = cloudRes.url;
+      } catch (err) {
+        setUploadError(err.message || 'Cloudinary upload failed. Check server/.env credentials.');
+        return;
+      }
+    }
+
     const created = createOffer({
       applicationId: selectedAppId,
       offerFileName: selectedFile.name,
       offerFileSize: selectedFile.sizeLabel,
       offerFileType: selectedFile.type,
-      offerFileUrl: selectedFile.url,
+      offerFileUrl: uploadedUrl,
     });
     setUploadOpen(false);
     setSelectedFile(null);

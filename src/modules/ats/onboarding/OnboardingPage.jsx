@@ -23,6 +23,7 @@ import {
 } from '../../../components';
 import { useAtsData } from '../../../hooks/useAtsData';
 import { useWorkspace } from '../../../hooks/useWorkspace';
+import { uploadFileToCloud } from '../../../services/api';
 import { ONBOARDING_DOC_STATUSES } from '../../../types';
 import { formatDate } from '../../../utils';
 
@@ -88,11 +89,16 @@ export function OnboardingPage({ embedded = false } = {}) {
     safePage * pageSize,
   );
 
-  const handleUploadMockDoc = (onboardingId, itemId, event) => {
+  const handleUploadMockDoc = async (onboardingId, itemId, event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    uploadOnboardingDoc(onboardingId, itemId, file.name);
-    setNotice(`Uploaded "${file.name}" for verification.`);
+    try {
+      const cloudRes = await uploadFileToCloud(file, 'onboarding');
+      uploadOnboardingDoc(onboardingId, itemId, file.name, cloudRes.url);
+      setNotice(`Uploaded "${file.name}" to Cloudinary for verification.`);
+    } catch (err) {
+      setNotice(err.message || `Failed to upload "${file.name}". Check Cloudinary config.`);
+    }
   };
 
   const handleStartOnboarding = (event) => {

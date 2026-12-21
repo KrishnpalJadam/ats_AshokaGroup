@@ -1,14 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ROUTES } from '../config/routes';
 import { useAuth } from '../hooks/useAuth';
+import { apiRequest } from '../services/api';
 import {
-  MOCK_MASTER_ACTIVITIES,
-  MOCK_PROJECTS,
-  MOCK_SOFTWARE_MODULES,
-  MOCK_USERS,
-} from '../mock';
-import {
-  ACTIVITY_CATEGORIES,
   ATS_ROLE_OPTIONS,
   MODULE_STATUSES,
   PROJECT_STATUSES,
@@ -20,18 +14,10 @@ import {
 import {
   getDefaultAtsPermissionsForRole,
   getInitials,
-  getStorageItem,
-  getWorkspaceAssignmentLabel,
   isSuperAdmin,
-  setStorageItem,
   summarizeAtsModulePermissions,
 } from '../utils';
 import { MasterAppContext } from './contexts';
-
-const MODULES_STORAGE_KEY = 'ashoka_master_modules_v2';
-const PROJECTS_STORAGE_KEY = 'ashoka_master_projects_v2';
-const EMPLOYEES_STORAGE_KEY = 'ashoka_master_employees_v2';
-const ACTIVITIES_STORAGE_KEY = 'ashoka_master_activities_v2';
 
 const AVATAR_COLORS = ['#236B57', '#1D5CC6', '#6D4AFF', '#172B40', '#B4690E'];
 
@@ -53,49 +39,49 @@ function getRoleLabel(role) {
 }
 
 export function MasterAppProvider({ children }) {
-  const { user, updateCurrentUser } = useAuth();
+  const { user, isAuthenticated, updateCurrentUser } = useAuth();
 
-  const [softwareModules, setSoftwareModules] = useState(() =>
-    getStorageItem(MODULES_STORAGE_KEY, MOCK_SOFTWARE_MODULES),
-  );
-  const [projects, setProjects] = useState(() =>
-    getStorageItem(PROJECTS_STORAGE_KEY, MOCK_PROJECTS),
-  );
-  const [employees, setEmployees] = useState(() =>
-    getStorageItem(EMPLOYEES_STORAGE_KEY, MOCK_USERS),
-  );
-  const [activities, setActivities] = useState(() =>
-    getStorageItem(ACTIVITIES_STORAGE_KEY, MOCK_MASTER_ACTIVITIES),
-  );
+  const [softwareModules, setSoftwareModules] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [loading, setLoading] = useState(false);
 
-  const appendActivity = useCallback(
-    ({ action, category, description, targetName }) => {
-      const entry = {
-        id: `mact-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        action,
-        category,
-        description,
-        actorName: user?.fullName || 'Super Admin',
-        actorRole: user?.roleLabel || 'Admin',
-        targetName,
-        timestamp: new Date().toISOString(),
-      };
-      setActivities((prev) => {
-        const next = [entry, ...prev];
-        setStorageItem(ACTIVITIES_STORAGE_KEY, next);
-        return next;
-      });
-    },
-    [user],
-  );
+  const refreshMasterData = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setLoading(true);
+    try {
+      const data = await apiRequest('/master/bootstrap');
+      setSoftwareModules(data.softwareModules || []);
+      setProjects(data.projects || []);
+      setEmployees(data.employees || []);
+      setActivities(data.activities || []);
+    } catch (err) {
+      console.error('Failed to load Master App data:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setSoftwareModules([]);
+      setProjects([]);
+      setEmployees([]);
+      setActivities([]);
+      return;
+    }
+    refreshMasterData();
+  }, [isAuthenticated, refreshMasterData]);
 
   // Central Project Management (My Projects)
   const addProject = useCallback(
     (payload) => {
       const cleanName = (payload.name || '').trim();
       const initials = getInitials(cleanName || 'AG');
-      const newProject = {
-        id: `proj-${Date.now()}`,
+      const tempId = `proj-temp-${Date.now()}`;
+      const optimisticProject = {
+        id: tempId,
         name: cleanName,
         description: (payload.description || '').trim(),
         url: (payload.url || '').trim(),
@@ -107,29 +93,34 @@ export function MasterAppProvider({ children }) {
         updatedBy: user?.fullName || 'Super Admin',
       };
 
-      setProjects((prev) => {
-        const next = [...prev, newProject];
-        setStorageItem(PROJECTS_STORAGE_KEY, next);
-        return next;
-      });
+      setProjects((prev) => [optimisticProject, ...prev]);
 
-      appendActivity({
-        action: 'Project added',
-        category: ACTIVITY_CATEGORIES.PROJECT,
-        description: `Added project "${newProject.name}" (${newProject.status}) to My Projects.`,
-        targetName: newProject.name,
-      });
+      apiRequest('/master/projects', { method: 'POST', body: payload })
+        .then((res) => {
+          if (res?.project) {
+            setProjects((prev) =>
+              prev.map((item) => (item.id === tempId ? res.project : item)),
+            );
+          }
+          if (res?.activity) {
+            setActivities((prev) => [res.activity, ...prev]);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to add project:', err);
+          refreshMasterData();
+        });
 
-      return newProject;
+      return optimisticProject;
     },
-    [projects.length, user, appendActivity],
+    [projects.length, user, refreshMasterData],
   );
 
   const updateProject = useCallback(
     (projectId, payload) => {
       let updatedProject = null;
-      setProjects((prev) => {
-        const next = prev.map((proj) => {
+      setProjects((prev) =>
+        prev.map((proj) => {
           if (proj.id !== projectId) return proj;
           const nextName = payload.name !== undefined ? payload.name.trim() : proj.name;
           updatedProject = {
@@ -148,84 +139,89 @@ export function MasterAppProvider({ children }) {
             updatedBy: user?.fullName || 'Super Admin',
           };
           return updatedProject;
-        });
-        setStorageItem(PROJECTS_STORAGE_KEY, next);
-        return next;
-      });
+        }),
+      );
 
-      if (updatedProject) {
-        appendActivity({
-          action: 'Project updated',
-          category: ACTIVITY_CATEGORIES.PROJECT,
-          description: `Updated "${updatedProject.name}" (${updatedProject.status}) in My Projects.`,
-          targetName: updatedProject.name,
+      apiRequest(`/master/projects/${projectId}`, { method: 'PATCH', body: payload })
+        .then((res) => {
+          if (res?.project) {
+            setProjects((prev) =>
+              prev.map((item) => (item.id === projectId ? res.project : item)),
+            );
+          }
+          if (res?.activity) {
+            setActivities((prev) => [res.activity, ...prev]);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to update project:', err);
+          refreshMasterData();
         });
-      }
 
       return updatedProject;
     },
-    [user, appendActivity],
+    [user, refreshMasterData],
   );
 
   const toggleProjectStatus = useCallback(
     (projectId) => {
-      let toggled = null;
-      setProjects((prev) => {
-        const next = prev.map((proj) => {
-          if (proj.id !== projectId) return proj;
-          const nextStatus =
-            proj.status === PROJECT_STATUSES.ACTIVE
-              ? PROJECT_STATUSES.INACTIVE
-              : PROJECT_STATUSES.ACTIVE;
-          toggled = {
-            ...proj,
-            status: nextStatus,
-            updatedAt: new Date().toISOString(),
-            updatedBy: user?.fullName || 'Super Admin',
-          };
-          return toggled;
-        });
-        setStorageItem(PROJECTS_STORAGE_KEY, next);
-        return next;
-      });
+      setProjects((prev) =>
+        prev.map((proj) =>
+          proj.id === projectId
+            ? {
+                ...proj,
+                status:
+                  proj.status === PROJECT_STATUSES.ACTIVE
+                    ? PROJECT_STATUSES.INACTIVE
+                    : PROJECT_STATUSES.ACTIVE,
+                updatedAt: new Date().toISOString(),
+                updatedBy: user?.fullName || 'Super Admin',
+              }
+            : proj,
+        ),
+      );
 
-      if (toggled) {
-        appendActivity({
-          action: 'Project status changed',
-          category: ACTIVITY_CATEGORIES.PROJECT,
-          description: `Marked "${toggled.name}" as ${toggled.status}.`,
-          targetName: toggled.name,
+      apiRequest(`/master/projects/${projectId}/toggle-status`, { method: 'POST' })
+        .then((res) => {
+          if (res?.project) {
+            setProjects((prev) =>
+              prev.map((item) => (item.id === projectId ? res.project : item)),
+            );
+          }
+          if (res?.activity) {
+            setActivities((prev) => [res.activity, ...prev]);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to toggle project status:', err);
+          refreshMasterData();
         });
-      }
     },
-    [user, appendActivity],
+    [user, refreshMasterData],
   );
 
   const deleteProject = useCallback(
     (projectId) => {
       if (!isSuperAdmin(user)) return false;
-      const target = projects.find((proj) => proj.id === projectId);
-      if (!target) return false;
+      setProjects((prev) => prev.filter((proj) => proj.id !== projectId));
 
-      setProjects((prev) => {
-        const next = prev.filter((proj) => proj.id !== projectId);
-        setStorageItem(PROJECTS_STORAGE_KEY, next);
-        return next;
-      });
-
-      appendActivity({
-        action: 'Project removed',
-        category: ACTIVITY_CATEGORIES.PROJECT,
-        description: `Deleted project "${target.name}" (Super Admin exclusive action).`,
-        targetName: target.name,
-      });
+      apiRequest(`/master/projects/${projectId}`, { method: 'DELETE' })
+        .then((res) => {
+          if (res?.activity) {
+            setActivities((prev) => [res.activity, ...prev]);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to delete project:', err);
+          refreshMasterData();
+        });
 
       return true;
     },
-    [user, projects, appendActivity],
+    [user, refreshMasterData],
   );
 
-  // Legacy Software Module helpers retained for compatibility
+  // Software Modules
   const addSoftwareModule = useCallback(
     (payload) => {
       const slug = (payload.name || 'module')
@@ -233,12 +229,12 @@ export function MasterAppProvider({ children }) {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '');
-
+      const tempId = `mod-temp-${Date.now()}`;
       const newModule = {
-        id: `mod-${Date.now()}`,
-        key: slug || `mod-${Date.now()}`,
+        id: tempId,
+        key: slug || tempId,
         name: payload.name.trim(),
-        description: payload.description.trim(),
+        description: (payload.description || '').trim(),
         url: (payload.url || '').trim(),
         isInternalRoute: false,
         icon: payload.icon || 'Layers',
@@ -248,21 +244,31 @@ export function MasterAppProvider({ children }) {
         updatedBy: user?.fullName || 'Super Admin',
       };
 
-      setSoftwareModules((prev) => {
-        const next = [...prev, newModule];
-        setStorageItem(MODULES_STORAGE_KEY, next);
-        return next;
-      });
+      setSoftwareModules((prev) => [...prev, newModule]);
+
+      apiRequest('/master/modules', { method: 'POST', body: payload })
+        .then((res) => {
+          if (res?.module) {
+            setSoftwareModules((prev) =>
+              prev.map((m) => (m.id === tempId ? res.module : m)),
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to add software module:', err);
+          refreshMasterData();
+        });
+
       return newModule;
     },
-    [user],
+    [user, refreshMasterData],
   );
 
   const updateSoftwareModule = useCallback(
     (moduleId, payload) => {
       let updatedModule = null;
-      setSoftwareModules((prev) => {
-        const next = prev.map((mod) => {
+      setSoftwareModules((prev) =>
+        prev.map((mod) => {
           if (mod.id !== moduleId) return mod;
           updatedModule = {
             ...mod,
@@ -271,19 +277,31 @@ export function MasterAppProvider({ children }) {
             updatedBy: user?.fullName || 'Super Admin',
           };
           return updatedModule;
+        }),
+      );
+
+      apiRequest(`/master/modules/${moduleId}`, { method: 'PATCH', body: payload })
+        .then((res) => {
+          if (res?.module) {
+            setSoftwareModules((prev) =>
+              prev.map((m) => (m.id === moduleId ? res.module : m)),
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to update software module:', err);
+          refreshMasterData();
         });
-        setStorageItem(MODULES_STORAGE_KEY, next);
-        return next;
-      });
+
       return updatedModule;
     },
-    [user],
+    [user, refreshMasterData],
   );
 
   const toggleSoftwareModuleStatus = useCallback(
     (moduleId) => {
-      setSoftwareModules((prev) => {
-        const next = prev.map((mod) =>
+      setSoftwareModules((prev) =>
+        prev.map((mod) =>
           mod.id === moduleId
             ? {
                 ...mod,
@@ -295,25 +313,36 @@ export function MasterAppProvider({ children }) {
                 updatedBy: user?.fullName || 'Super Admin',
               }
             : mod,
-        );
-        setStorageItem(MODULES_STORAGE_KEY, next);
-        return next;
-      });
+        ),
+      );
+
+      apiRequest(`/master/modules/${moduleId}/toggle-status`, { method: 'POST' })
+        .then((res) => {
+          if (res?.module) {
+            setSoftwareModules((prev) =>
+              prev.map((m) => (m.id === moduleId ? res.module : m)),
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to toggle software module status:', err);
+          refreshMasterData();
+        });
     },
-    [user],
+    [user, refreshMasterData],
   );
 
   const deleteSoftwareModule = useCallback(
     (moduleId) => {
       if (!isSuperAdmin(user)) return false;
-      setSoftwareModules((prev) => {
-        const next = prev.filter((mod) => mod.id !== moduleId);
-        setStorageItem(MODULES_STORAGE_KEY, next);
-        return next;
+      setSoftwareModules((prev) => prev.filter((mod) => mod.id !== moduleId));
+      apiRequest(`/master/modules/${moduleId}`, { method: 'DELETE' }).catch((err) => {
+        console.error('Failed to delete software module:', err);
+        refreshMasterData();
       });
       return true;
     },
-    [user],
+    [user, refreshMasterData],
   );
 
   // ATS-Only Employee Management
@@ -327,12 +356,12 @@ export function MasterAppProvider({ children }) {
         Array.isArray(payload.workspaceIds) && payload.workspaceIds.length > 0
           ? payload.workspaceIds
           : roleInfo?.defaultWorkspaceIds || [WORKSPACE_IDS.ASHOKA_INTERNAL];
-
       const atsPermissions =
         payload.atsPermissions || getDefaultAtsPermissionsForRole(role);
 
-      const newEmployee = {
-        id: `usr-${Date.now()}`,
+      const tempId = `usr-temp-${Date.now()}`;
+      const optimisticEmployee = {
+        id: tempId,
         firstName: parts[0] || 'Ashoka',
         lastName: parts.slice(1).join(' ') || 'Employee',
         fullName: cleanName,
@@ -359,31 +388,37 @@ export function MasterAppProvider({ children }) {
         lastLoginAt: '',
       };
 
-      setEmployees((prev) => {
-        const next = [newEmployee, ...prev];
-        setStorageItem(EMPLOYEES_STORAGE_KEY, next);
-        return next;
-      });
+      setEmployees((prev) => [optimisticEmployee, ...prev]);
 
-      appendActivity({
-        action: 'ATS employee invited',
-        category: ACTIVITY_CATEGORIES.EMPLOYEE,
-        description: `Invited ${newEmployee.fullName} (${newEmployee.email}) to ATS as ${
-          newEmployee.roleLabel
-        } (${getWorkspaceAssignmentLabel(workspaceIds)}).`,
-        targetName: newEmployee.fullName,
-      });
+      apiRequest('/master/employees', {
+        method: 'POST',
+        body: { ...payload, workspaceIds, atsPermissions },
+      })
+        .then((res) => {
+          if (res?.employee) {
+            setEmployees((prev) =>
+              prev.map((e) => (e.id === tempId ? res.employee : e)),
+            );
+          }
+          if (res?.activity) {
+            setActivities((prev) => [res.activity, ...prev]);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to invite employee:', err);
+          refreshMasterData();
+        });
 
-      return newEmployee;
+      return optimisticEmployee;
     },
-    [employees.length, appendActivity],
+    [employees.length, refreshMasterData],
   );
 
   const updateEmployee = useCallback(
     (employeeId, payload) => {
       let updatedEmployee = null;
-      setEmployees((prev) => {
-        const next = prev.map((emp) => {
+      setEmployees((prev) =>
+        prev.map((emp) => {
           if (emp.id !== employeeId) return emp;
           const cleanName = (payload.fullName || emp.fullName).trim();
           const parts = cleanName.split(/\s+/);
@@ -411,7 +446,6 @@ export function MasterAppProvider({ children }) {
               payload.department !== undefined ? payload.department.trim() : emp.department,
             role: nextRole,
             roleLabel: getRoleLabel(nextRole),
-            assignedProject: 'ATS',
             workspaceIds: nextWorkspaces,
             defaultWorkspaceId: nextWorkspaces.includes(emp.defaultWorkspaceId)
               ? emp.defaultWorkspaceId
@@ -422,31 +456,40 @@ export function MasterAppProvider({ children }) {
             },
           };
           return updatedEmployee;
-        });
-        setStorageItem(EMPLOYEES_STORAGE_KEY, next);
-        return next;
-      });
+        }),
+      );
 
       if (updatedEmployee) {
         updateCurrentUser(updatedEmployee);
-        appendActivity({
-          action: 'ATS permissions updated',
-          category: ACTIVITY_CATEGORIES.PERMISSION,
-          description: `Updated ATS role (${updatedEmployee.roleLabel}) and module permissions for ${updatedEmployee.fullName}.`,
-          targetName: updatedEmployee.fullName,
-        });
       }
+
+      apiRequest(`/master/employees/${employeeId}`, { method: 'PATCH', body: payload })
+        .then((res) => {
+          if (res?.employee) {
+            setEmployees((prev) =>
+              prev.map((e) => (e.id === employeeId ? res.employee : e)),
+            );
+            updateCurrentUser(res.employee);
+          }
+          if (res?.activity) {
+            setActivities((prev) => [res.activity, ...prev]);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to update employee:', err);
+          refreshMasterData();
+        });
 
       return updatedEmployee;
     },
-    [updateCurrentUser, appendActivity],
+    [updateCurrentUser, refreshMasterData],
   );
 
   const updateEmployeePermissions = useCallback(
     (employeeId, { workspaceIds, atsPermissions, role }) => {
       let updatedEmployee = null;
-      setEmployees((prev) => {
-        const next = prev.map((emp) => {
+      setEmployees((prev) =>
+        prev.map((emp) => {
           if (emp.id !== employeeId) return emp;
           const nextWorkspaces =
             Array.isArray(workspaceIds) && workspaceIds.length > 0
@@ -459,7 +502,6 @@ export function MasterAppProvider({ children }) {
             ...emp,
             role: nextRole,
             roleLabel: getRoleLabel(nextRole),
-            assignedProject: 'ATS',
             workspaceIds: nextWorkspaces,
             defaultWorkspaceId: nextWorkspaces.includes(emp.defaultWorkspaceId)
               ? emp.defaultWorkspaceId
@@ -470,63 +512,71 @@ export function MasterAppProvider({ children }) {
             },
           };
           return updatedEmployee;
-        });
-        setStorageItem(EMPLOYEES_STORAGE_KEY, next);
-        return next;
-      });
+        }),
+      );
 
       if (updatedEmployee) {
         updateCurrentUser(updatedEmployee);
-        appendActivity({
-          action: 'ATS module permissions changed',
-          category: ACTIVITY_CATEGORIES.PERMISSION,
-          description: `Updated ATS permissions and ${getWorkspaceAssignmentLabel(
-            updatedEmployee.workspaceIds,
-          )} access for ${updatedEmployee.fullName}.`,
-          targetName: updatedEmployee.fullName,
-        });
       }
+
+      apiRequest(`/master/employees/${employeeId}/permissions`, {
+        method: 'PATCH',
+        body: { workspaceIds, atsPermissions, role },
+      })
+        .then((res) => {
+          if (res?.employee) {
+            setEmployees((prev) =>
+              prev.map((e) => (e.id === employeeId ? res.employee : e)),
+            );
+            updateCurrentUser(res.employee);
+          }
+          if (res?.activity) {
+            setActivities((prev) => [res.activity, ...prev]);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to update employee permissions:', err);
+          refreshMasterData();
+        });
 
       return updatedEmployee;
     },
-    [updateCurrentUser, appendActivity],
+    [updateCurrentUser, refreshMasterData],
   );
 
   const toggleEmployeeStatus = useCallback(
     (employeeId) => {
-      let updatedEmployee = null;
-      setEmployees((prev) => {
-        const next = prev.map((emp) => {
-          if (emp.id !== employeeId) return emp;
-          const nextStatus =
-            emp.status === USER_STATUSES.ACTIVE
-              ? USER_STATUSES.INACTIVE
-              : USER_STATUSES.ACTIVE;
-          updatedEmployee = {
-            ...emp,
-            status: nextStatus,
-          };
-          return updatedEmployee;
-        });
-        setStorageItem(EMPLOYEES_STORAGE_KEY, next);
-        return next;
-      });
+      setEmployees((prev) =>
+        prev.map((emp) =>
+          emp.id === employeeId
+            ? {
+                ...emp,
+                status:
+                  emp.status === USER_STATUSES.ACTIVE
+                    ? USER_STATUSES.INACTIVE
+                    : USER_STATUSES.ACTIVE,
+              }
+            : emp,
+        ),
+      );
 
-      if (updatedEmployee) {
-        appendActivity({
-          action:
-            updatedEmployee.status === USER_STATUSES.ACTIVE
-              ? 'Employee activated'
-              : 'Employee deactivated',
-          category: ACTIVITY_CATEGORIES.EMPLOYEE,
-          description: `${
-            updatedEmployee.status === USER_STATUSES.ACTIVE ? 'Activated' : 'Deactivated'
-          } ATS employee account for ${updatedEmployee.fullName}.`,
-          targetName: updatedEmployee.fullName,
+      apiRequest(`/master/employees/${employeeId}/toggle-status`, { method: 'POST' })
+        .then((res) => {
+          if (res?.employee) {
+            setEmployees((prev) =>
+              prev.map((e) => (e.id === employeeId ? res.employee : e)),
+            );
+          }
+          if (res?.activity) {
+            setActivities((prev) => [res.activity, ...prev]);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to toggle employee status:', err);
+          refreshMasterData();
         });
-      }
     },
-    [appendActivity],
+    [refreshMasterData],
   );
 
   const deleteEmployee = useCallback(
@@ -534,37 +584,27 @@ export function MasterAppProvider({ children }) {
       if (!isSuperAdmin(user)) return false;
       if (user?.id === employeeId) return false;
 
-      const target = employees.find((emp) => emp.id === employeeId);
-      if (!target) return false;
+      setEmployees((prev) => prev.filter((emp) => emp.id !== employeeId));
 
-      setEmployees((prev) => {
-        const next = prev.filter((emp) => emp.id !== employeeId);
-        setStorageItem(EMPLOYEES_STORAGE_KEY, next);
-        return next;
-      });
-
-      appendActivity({
-        action: 'Employee removed',
-        category: ACTIVITY_CATEGORIES.EMPLOYEE,
-        description: `Deleted ATS employee record for ${target.fullName} (Super Admin exclusive action).`,
-        targetName: target.fullName,
-      });
+      apiRequest(`/master/employees/${employeeId}`, { method: 'DELETE' })
+        .then((res) => {
+          if (res?.activity) {
+            setActivities((prev) => [res.activity, ...prev]);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to delete employee:', err);
+          refreshMasterData();
+        });
 
       return true;
     },
-    [user, employees, appendActivity],
+    [user, refreshMasterData],
   );
 
   const resetMasterDemoData = useCallback(() => {
-    setSoftwareModules(MOCK_SOFTWARE_MODULES);
-    setProjects(MOCK_PROJECTS);
-    setEmployees(MOCK_USERS);
-    setActivities(MOCK_MASTER_ACTIVITIES);
-    setStorageItem(MODULES_STORAGE_KEY, MOCK_SOFTWARE_MODULES);
-    setStorageItem(PROJECTS_STORAGE_KEY, MOCK_PROJECTS);
-    setStorageItem(EMPLOYEES_STORAGE_KEY, MOCK_USERS);
-    setStorageItem(ACTIVITIES_STORAGE_KEY, MOCK_MASTER_ACTIVITIES);
-  }, []);
+    refreshMasterData();
+  }, [refreshMasterData]);
 
   const value = useMemo(
     () => ({
@@ -572,6 +612,8 @@ export function MasterAppProvider({ children }) {
       projects,
       employees,
       activities,
+      loading,
+      refreshMasterData,
       addProject,
       updateProject,
       toggleProjectStatus,
@@ -592,6 +634,8 @@ export function MasterAppProvider({ children }) {
       projects,
       employees,
       activities,
+      loading,
+      refreshMasterData,
       addProject,
       updateProject,
       toggleProjectStatus,
