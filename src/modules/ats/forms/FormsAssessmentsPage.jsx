@@ -747,9 +747,8 @@ export function FormsAssessmentsPage() {
                 return (
                   <label
                     key={job.id}
-                    className={`website-checkbox-card ${
-                      checked ? 'website-checkbox-card--active' : ''
-                    }`}
+                    className={`website-checkbox-card ${checked ? 'website-checkbox-card--active' : ''
+                      }`}
                   >
                     <input
                       type="checkbox"
@@ -888,52 +887,52 @@ export function FormsAssessmentsPage() {
 
               {(builderKind === ASSESSMENT_KINDS.QUIZ ||
                 OPTION_QUESTION_TYPES.includes(question.type)) && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <span className="field__label">Options</span>
-                  {(question.options || []).map((opt, optIdx) => (
-                    <div key={`${question.id}-opt-${optIdx}`} className="option-row">
-                      <input
-                        type="text"
-                        className="field__input"
-                        style={{ height: 34 }}
-                        value={opt}
-                        onChange={(e) => {
-                          const nextOpts = [...(question.options || [])];
-                          nextOpts[optIdx] = e.target.value;
-                          updateQuestion(idx, { options: nextOpts });
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="icon-action-btn icon-action-btn--danger"
-                        disabled={(question.options || []).length <= 2}
-                        onClick={() => {
-                          const nextOpts = (question.options || []).filter((_, i) => i !== optIdx);
-                          updateQuestion(idx, { options: nextOpts });
-                        }}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    leftIcon={<Plus size={13} />}
-                    onClick={() =>
-                      updateQuestion(idx, {
-                        options: [
-                          ...(question.options || []),
-                          `Option ${(question.options || []).length + 1}`,
-                        ],
-                      })
-                    }
-                  >
-                    Add Option
-                  </Button>
-                </div>
-              )}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span className="field__label">Options</span>
+                    {(question.options || []).map((opt, optIdx) => (
+                      <div key={`${question.id}-opt-${optIdx}`} className="option-row">
+                        <input
+                          type="text"
+                          className="field__input"
+                          style={{ height: 34 }}
+                          value={opt}
+                          onChange={(e) => {
+                            const nextOpts = [...(question.options || [])];
+                            nextOpts[optIdx] = e.target.value;
+                            updateQuestion(idx, { options: nextOpts });
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="icon-action-btn icon-action-btn--danger"
+                          disabled={(question.options || []).length <= 2}
+                          onClick={() => {
+                            const nextOpts = (question.options || []).filter((_, i) => i !== optIdx);
+                            updateQuestion(idx, { options: nextOpts });
+                          }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      leftIcon={<Plus size={13} />}
+                      onClick={() =>
+                        updateQuestion(idx, {
+                          options: [
+                            ...(question.options || []),
+                            `Option ${(question.options || []).length + 1}`,
+                          ],
+                        })
+                      }
+                    >
+                      Add Option
+                    </Button>
+                  </div>
+                )}
             </div>
           ))}
         </form>

@@ -87,7 +87,7 @@ export function AtsLayout() {
 
           <div className="ats-header__brand-wrap">
             <Link to={ROUTES.ATS_DASHBOARD} onClick={closeMobileSidebar}>
-              <BrandLogo variant="light" />
+              <img src="/images/logo.png" alt="Ashoka Group Logo" width={120} />
             </Link>
           </div>
 

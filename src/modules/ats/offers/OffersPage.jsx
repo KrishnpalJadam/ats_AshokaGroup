@@ -537,7 +537,7 @@ export function OffersPage({ embedded = false } = {}) {
 
             {previewOffer.offerFileUrl ? (
               previewOffer.offerFileType === 'application/pdf' ||
-              (previewOffer.offerFileName || '').toLowerCase().endsWith('.pdf') ? (
+                (previewOffer.offerFileName || '').toLowerCase().endsWith('.pdf') ? (
                 <iframe
                   src={previewOffer.offerFileUrl}
                   title={previewOffer.offerFileName || 'Offer Letter Preview'}
@@ -571,7 +571,7 @@ export function OffersPage({ embedded = false } = {}) {
               <div className="offer-pdf-sheet">
                 <div className="offer-pdf-sheet__header">
                   <div>
-                    <BrandLogo variant="dark" />
+                    <img src="/images/logo.png" alt="Ashoka Group Logo" width={120} />
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
                       Ashoka Group Central HR &middot; Mumbai &amp; Pan-India Operations
                     </div>

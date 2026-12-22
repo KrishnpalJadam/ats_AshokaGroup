@@ -68,7 +68,7 @@ export function MasterAppLayout() {
 
           <div className="ats-header__brand-wrap">
             <Link to={ROUTES.MASTER_DASHBOARD} onClick={closeMobileSidebar}>
-              <BrandLogo variant="light" />
+              <img src="/images/logo.png" alt="Ashoka Group Logo" width={120} />
             </Link>
           </div>
 

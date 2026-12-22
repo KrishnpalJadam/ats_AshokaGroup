@@ -7,7 +7,7 @@ export function AuthLayout() {
     <div className="auth-page">
       <aside className="auth-showcase">
         <div>
-          <BrandLogo variant="light" />
+          <img src="/images/logo.png" alt="Ashoka Group Logo" width={120} />
           <div className="auth-showcase__content">
             <span className="auth-showcase__eyebrow">Ashoka Group HR Platform</span>
             <h1 className="auth-showcase__title">
