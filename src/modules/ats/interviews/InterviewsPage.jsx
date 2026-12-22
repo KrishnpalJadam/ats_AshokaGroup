@@ -2,10 +2,15 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardEdit,
+  Edit3,
   Eye,
+  Mail,
   Plus,
   Search,
   Star,
+  Trash2,
+  UserPlus,
+  Users,
   Video,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -61,9 +66,13 @@ export function InterviewsPage() {
   const { activeWorkspace, activeWorkspaceId } = useWorkspace();
   const {
     interviews,
+    interviewers,
     getEnrichedApplications,
     scheduleInterview,
     submitInterviewFeedback,
+    createInterviewer,
+    updateInterviewer,
+    deleteInterviewer,
   } = useAtsData();
 
   const [search, setSearch] = useState('');
@@ -75,11 +84,28 @@ export function InterviewsPage() {
   const [scheduleForm, setScheduleForm] = useState({
     applicationId: '',
     round: INTERVIEW_ROUNDS.FIRST,
-    interviewer: 'Krishna Rajput',
+    interviewerId: '',
     date: '2026-01-12',
     time: '11:00 AM',
     meetingLinkOrLocation: 'https://meet.google.com/ashoka-interview',
   });
+
+  const [manageInterviewersOpen, setManageInterviewersOpen] = useState(false);
+  const [editingInterviewerId, setEditingInterviewerId] = useState(null);
+  const [interviewerForm, setInterviewerForm] = useState({
+    name: '',
+    email: '',
+    designation: '',
+    department: '',
+    phone: '',
+  });
+  const [interviewerError, setInterviewerError] = useState('');
+  const [savingInterviewer, setSavingInterviewer] = useState(false);
+
+  const activeInterviewers = interviewers.filter((i) => i.isActive !== false);
+  const selectedInterviewer = activeInterviewers.find(
+    (i) => i.id === scheduleForm.interviewerId,
+  );
 
   const [feedbackTarget, setFeedbackTarget] = useState(null);
   const [feedbackForm, setFeedbackForm] = useState({
@@ -129,7 +155,7 @@ export function InterviewsPage() {
     setScheduleForm({
       applicationId: wsApplications[0]?.id || '',
       round: INTERVIEW_ROUNDS.FIRST,
-      interviewer: 'Krishna Rajput',
+      interviewerId: activeInterviewers[0]?.id || '',
       date: '2026-01-12',
       time: '11:00 AM',
       meetingLinkOrLocation: 'https://meet.google.com/ashoka-interview',
@@ -139,10 +165,91 @@ export function InterviewsPage() {
 
   const handleScheduleSubmit = (event) => {
     event.preventDefault();
-    if (!scheduleForm.applicationId || !scheduleForm.interviewer.trim()) return;
-    scheduleInterview(scheduleForm);
+    if (!scheduleForm.applicationId || !scheduleForm.interviewerId) return;
+    const chosen = activeInterviewers.find((i) => i.id === scheduleForm.interviewerId);
+    scheduleInterview({
+      ...scheduleForm,
+      interviewer: chosen?.name || '',
+      interviewerEmail: chosen?.email || '',
+    });
     setScheduleOpen(false);
-    setNotice(`Scheduled ${scheduleForm.round} interview on ${scheduleForm.date}.`);
+    setNotice(
+      chosen?.email
+        ? `Scheduled ${scheduleForm.round} interview on ${scheduleForm.date}. Invite email with meeting link logged for ${chosen.name} (${chosen.email}) and candidate.`
+        : `Scheduled ${scheduleForm.round} interview on ${scheduleForm.date}.`,
+    );
+  };
+
+  const resetInterviewerForm = () => {
+    setEditingInterviewerId(null);
+    setInterviewerForm({
+      name: '',
+      email: '',
+      designation: '',
+      department: '',
+      phone: '',
+    });
+    setInterviewerError('');
+  };
+
+  const openManageInterviewers = () => {
+    resetInterviewerForm();
+    setManageInterviewersOpen(true);
+  };
+
+  const handleEditInterviewer = (item) => {
+    setEditingInterviewerId(item.id);
+    setInterviewerForm({
+      name: item.name || '',
+      email: item.email || '',
+      designation: item.designation || '',
+      department: item.department || '',
+      phone: item.phone || '',
+    });
+    setInterviewerError('');
+  };
+
+  const handleSaveInterviewer = async (event) => {
+    event.preventDefault();
+    setInterviewerError('');
+    if (!interviewerForm.name.trim() || !interviewerForm.email.trim()) {
+      setInterviewerError('Name and email are required.');
+      return;
+    }
+    setSavingInterviewer(true);
+    try {
+      if (editingInterviewerId) {
+        await updateInterviewer(editingInterviewerId, interviewerForm);
+        setNotice(`Updated interviewer ${interviewerForm.name.trim()}.`);
+      } else {
+        const created = await createInterviewer(interviewerForm);
+        if (created && scheduleOpen) {
+          setScheduleForm((prev) => ({ ...prev, interviewerId: created.id }));
+        }
+        setNotice(`Added interviewer ${interviewerForm.name.trim()} to the dynamic list.`);
+      }
+      resetInterviewerForm();
+    } catch (err) {
+      setInterviewerError(err?.message || 'Failed to save interviewer.');
+    } finally {
+      setSavingInterviewer(false);
+    }
+  };
+
+  const handleDeleteInterviewer = async (item) => {
+    try {
+      await deleteInterviewer(item.id);
+      if (editingInterviewerId === item.id) {
+        resetInterviewerForm();
+      }
+      if (scheduleForm.interviewerId === item.id) {
+        const remaining = activeInterviewers.filter((i) => i.id !== item.id);
+        setScheduleForm((prev) => ({ ...prev, interviewerId: remaining[0]?.id || '' }));
+      }
+      setNotice(`Removed interviewer ${item.name}.`);
+    } catch (err) {
+      setInterviewerError(err?.message || 'Failed to delete interviewer.');
+    }
   };
 
   const openFeedbackModal = (interviewRow) => {
@@ -202,6 +309,11 @@ export function InterviewsPage() {
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
             {row.interviewer}
           </div>
+          {row.interviewerEmail && (
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              {row.interviewerEmail}
+            </div>
+          )}
         </div>
       ),
     },
@@ -254,9 +366,18 @@ export function InterviewsPage() {
         subtitle={`Schedule interview rounds and capture structured scorecards for ${activeWorkspace?.name}.`}
         badge={<Badge tone="mint">{activeWorkspace?.name}</Badge>}
         actions={
-          <Button variant="primary" leftIcon={<Plus size={16} />} onClick={openScheduleModal}>
-            Schedule Interview
-          </Button>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <Button
+              variant="secondary"
+              leftIcon={<Users size={16} />}
+              onClick={openManageInterviewers}
+            >
+              Manage Interviewers ({activeInterviewers.length})
+            </Button>
+            <Button variant="primary" leftIcon={<Plus size={16} />} onClick={openScheduleModal}>
+              Schedule Interview
+            </Button>
+          </div>
         }
       />
 
@@ -389,14 +510,70 @@ export function InterviewsPage() {
               onChange={(e) => setScheduleForm((prev) => ({ ...prev, round: e.target.value }))}
               options={Object.values(INTERVIEW_ROUNDS).map((r) => ({ value: r, label: r }))}
             />
-            <Input
-              label="Interviewer"
-              required
-              value={scheduleForm.interviewer}
-              onChange={(e) =>
-                setScheduleForm((prev) => ({ ...prev, interviewer: e.target.value }))
-              }
-            />
+            <div>
+              <Select
+                label="Interviewer"
+                required
+                value={scheduleForm.interviewerId}
+                onChange={(e) =>
+                  setScheduleForm((prev) => ({ ...prev, interviewerId: e.target.value }))
+                }
+                options={
+                  activeInterviewers.length > 0
+                    ? activeInterviewers.map((intv) => ({
+                        value: intv.id,
+                        label: intv.designation
+                          ? `${intv.name} — ${intv.designation}`
+                          : `${intv.name} (${intv.email})`,
+                      }))
+                    : [{ value: '', label: 'No interviewers added yet' }]
+                }
+              />
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginTop: 6,
+                  gap: 8,
+                }}
+              >
+                {selectedInterviewer?.email ? (
+                  <span
+                    style={{
+                      fontSize: 11.5,
+                      color: 'var(--color-green)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
+                    <Mail size={12} />
+                    Invite with link will go to {selectedInterviewer.email}
+                  </span>
+                ) : (
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    Select or add an interviewer
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={openManageInterviewers}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--color-navy)',
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    padding: 0,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  + Add / Manage
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="form-grid-2">
@@ -523,6 +700,213 @@ export function InterviewsPage() {
             />
           </div>
         </form>
+      </Modal>
+
+      {/* Manage Interviewers Modal */}
+      <Modal
+        open={manageInterviewersOpen}
+        onClose={() => setManageInterviewersOpen(false)}
+        title="Manage Interviewers"
+        subtitle="Add, edit, or remove interviewers once and reuse them whenever scheduling interviews."
+        size="lg"
+        footer={
+          <Button variant="secondary" onClick={() => setManageInterviewersOpen(false)}>
+            Close
+          </Button>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <form
+            onSubmit={handleSaveInterviewer}
+            className="auth-form"
+            style={{
+              padding: 14,
+              borderRadius: 10,
+              background: 'var(--bg-subtle, #F8FAFC)',
+              border: '1px solid var(--border-subtle, #E2E8F0)',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 4,
+              }}
+            >
+              <strong style={{ fontSize: 13.5, color: 'var(--color-navy)' }}>
+                {editingInterviewerId ? 'Edit Interviewer' : 'Add New Interviewer'}
+              </strong>
+              {editingInterviewerId && (
+                <button
+                  type="button"
+                  onClick={resetInterviewerForm}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--text-secondary)',
+                    fontSize: 12,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Cancel edit
+                </button>
+              )}
+            </div>
+
+            {interviewerError && (
+              <div
+                style={{
+                  fontSize: 12.5,
+                  color: '#B91C1C',
+                  background: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  borderRadius: 8,
+                  padding: '8px 10px',
+                }}
+              >
+                {interviewerError}
+              </div>
+            )}
+
+            <div className="form-grid-2">
+              <Input
+                label="Full Name"
+                required
+                placeholder="e.g., Krishna Rajput"
+                value={interviewerForm.name}
+                onChange={(e) =>
+                  setInterviewerForm((prev) => ({ ...prev, name: e.target.value }))
+                }
+              />
+              <Input
+                label="Email Address"
+                type="email"
+                required
+                placeholder="e.g., krishna.rajput@ashokagroup.com"
+                value={interviewerForm.email}
+                onChange={(e) =>
+                  setInterviewerForm((prev) => ({ ...prev, email: e.target.value }))
+                }
+              />
+            </div>
+
+            <div className="form-grid-2">
+              <Input
+                label="Designation"
+                placeholder="e.g., Senior Operations Lead"
+                value={interviewerForm.designation}
+                onChange={(e) =>
+                  setInterviewerForm((prev) => ({ ...prev, designation: e.target.value }))
+                }
+              />
+              <Input
+                label="Department"
+                placeholder="e.g., Store Operations"
+                value={interviewerForm.department}
+                onChange={(e) =>
+                  setInterviewerForm((prev) => ({ ...prev, department: e.target.value }))
+                }
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                leftIcon={<UserPlus size={14} />}
+                disabled={savingInterviewer}
+              >
+                {savingInterviewer
+                  ? 'Saving...'
+                  : editingInterviewerId
+                    ? 'Update Interviewer'
+                    : 'Add Interviewer'}
+              </Button>
+            </div>
+          </form>
+
+          <div>
+            <div
+              style={{
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: 'var(--text-secondary)',
+                marginBottom: 8,
+              }}
+            >
+              Saved Interviewers ({interviewers.length})
+            </div>
+
+            {interviewers.length === 0 ? (
+              <div
+                style={{
+                  padding: 16,
+                  textAlign: 'center',
+                  color: 'var(--text-muted)',
+                  fontSize: 13,
+                  border: '1px dashed var(--border-subtle, #CBD5E1)',
+                  borderRadius: 10,
+                }}
+              >
+                No interviewers saved yet. Add your first interviewer above.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 260, overflowY: 'auto' }}>
+                {interviewers.map((item) => (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: '1px solid var(--border-subtle, #E2E8F0)',
+                      background: '#fff',
+                      gap: 12,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--color-navy)' }}>
+                        {item.name}
+                        {item.designation && (
+                          <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>
+                            {' '}
+                            &middot; {item.designation}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        {item.email}
+                        {item.department ? ` • ${item.department}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="icon-action-btn"
+                        title="Edit interviewer"
+                        onClick={() => handleEditInterviewer(item)}
+                      >
+                        <Edit3 size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-action-btn"
+                        title="Delete interviewer"
+                        onClick={() => handleDeleteInterviewer(item)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </Modal>
     </div>
   );

@@ -76,6 +76,7 @@ export function AtsDataProvider({ children }) {
   const [assessments, setAssessments] = useState([]);
   const [assessmentSubmissions, setAssessmentSubmissions] = useState([]);
   const [interviews, setInterviews] = useState([]);
+  const [interviewers, setInterviewers] = useState([]);
   const [selections, setSelections] = useState([]);
   const [offers, setOffers] = useState([]);
   const [onboardings, setOnboardings] = useState([]);
@@ -98,6 +99,7 @@ export function AtsDataProvider({ children }) {
       setAssessments(data.assessments || []);
       setAssessmentSubmissions(data.assessmentSubmissions || []);
       setInterviews(data.interviews || []);
+      setInterviewers(data.interviewers || []);
       setSelections(data.selections || []);
       setOffers(data.offers || []);
       setOnboardings(data.onboardings || []);
@@ -122,6 +124,7 @@ export function AtsDataProvider({ children }) {
       setAssessments([]);
       setAssessmentSubmissions([]);
       setInterviews([]);
+      setInterviewers([]);
       setSelections([]);
       setOffers([]);
       setOnboardings([]);
@@ -909,11 +912,60 @@ export function AtsDataProvider({ children }) {
     [prependActivities, refreshAtsData],
   );
 
+  // Dynamic Interviewers CRUD
+  const createInterviewer = useCallback(async (payload) => {
+    const res = await apiRequest('/ats/interviewers', {
+      method: 'POST',
+      body: payload,
+    });
+    if (res?.interviewer) {
+      setInterviewers((prev) =>
+        [...prev, res.interviewer].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+    }
+    return res?.interviewer || null;
+  }, []);
+
+  const updateInterviewer = useCallback(async (id, payload) => {
+    const res = await apiRequest(`/ats/interviewers/${id}`, {
+      method: 'PATCH',
+      body: payload,
+    });
+    if (res?.interviewer) {
+      setInterviewers((prev) =>
+        prev
+          .map((item) => (item.id === id ? res.interviewer : item))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
+    }
+    return res?.interviewer || null;
+  }, []);
+
+  const deleteInterviewer = useCallback(async (id) => {
+    await apiRequest(`/ats/interviewers/${id}`, { method: 'DELETE' });
+    setInterviewers((prev) => prev.filter((item) => item.id !== id));
+    return true;
+  }, []);
+
   // Interviews & Feedback
   const scheduleInterview = useCallback(
     (payload) => {
       const app = applications.find((a) => a.id === payload.applicationId);
       if (!app) return null;
+
+      const selectedInterviewer = payload.interviewerId
+        ? interviewers.find((i) => i.id === payload.interviewerId)
+        : null;
+      const interviewerName = (
+        selectedInterviewer?.name ||
+        payload.interviewer ||
+        ''
+      ).trim();
+      const interviewerEmail = (
+        selectedInterviewer?.email ||
+        payload.interviewerEmail ||
+        ''
+      ).trim();
 
       const tempId = `int-temp-${Date.now()}`;
       const optimisticInterview = {
@@ -923,7 +975,9 @@ export function AtsDataProvider({ children }) {
         jobId: app.jobId,
         workspaceId: app.workspaceId,
         round: payload.round,
-        interviewer: payload.interviewer.trim(),
+        interviewerId: selectedInterviewer?.id || payload.interviewerId || null,
+        interviewer: interviewerName,
+        interviewerEmail,
         date: payload.date,
         time: payload.time.trim(),
         meetingLinkOrLocation: payload.meetingLinkOrLocation.trim(),
@@ -933,7 +987,15 @@ export function AtsDataProvider({ children }) {
 
       setInterviews((prev) => [optimisticInterview, ...prev]);
 
-      apiRequest('/ats/interviews', { method: 'POST', body: payload })
+      apiRequest('/ats/interviews', {
+        method: 'POST',
+        body: {
+          ...payload,
+          interviewerId: optimisticInterview.interviewerId,
+          interviewer: interviewerName,
+          interviewerEmail,
+        },
+      })
         .then((res) => {
           if (res?.interview) {
             setInterviews((prev) =>
@@ -955,7 +1017,7 @@ export function AtsDataProvider({ children }) {
 
       return optimisticInterview;
     },
-    [applications, prependActivities, prependNotifications, refreshAtsData],
+    [applications, interviewers, prependActivities, prependNotifications, refreshAtsData],
   );
 
   const submitInterviewFeedback = useCallback(
@@ -1595,6 +1657,7 @@ export function AtsDataProvider({ children }) {
       assessments,
       assessmentSubmissions,
       interviews,
+      interviewers,
       selections,
       offers,
       onboardings,
@@ -1624,6 +1687,9 @@ export function AtsDataProvider({ children }) {
       evaluateManualAnswer,
       scheduleInterview,
       submitInterviewFeedback,
+      createInterviewer,
+      updateInterviewer,
+      deleteInterviewer,
       saveSelectionDecision,
       createOffer,
       updateOfferStatus,
@@ -1651,6 +1717,7 @@ export function AtsDataProvider({ children }) {
       assessments,
       assessmentSubmissions,
       interviews,
+      interviewers,
       selections,
       offers,
       onboardings,
@@ -1680,6 +1747,9 @@ export function AtsDataProvider({ children }) {
       evaluateManualAnswer,
       scheduleInterview,
       submitInterviewFeedback,
+      createInterviewer,
+      updateInterviewer,
+      deleteInterviewer,
       saveSelectionDecision,
       createOffer,
       updateOfferStatus,
