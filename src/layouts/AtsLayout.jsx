@@ -29,12 +29,14 @@ import { ATS_NAV_ITEMS, PORTAL_LINKS } from '../config/navigation';
 import { ROUTES } from '../config/routes';
 import { useAtsData } from '../hooks/useAtsData';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { useWorkspace } from '../hooks/useWorkspace';
 import { PERMISSIONS, SOFTWARE_MODULE_KEYS } from '../types';
 import { formatDateTime, hasModuleAccess, hasPermission } from '../utils';
 
 export function AtsLayout() {
   const { user, logout } = useAuth();
+  const toast = useToast();
   const {
     allWorkspaces,
     accessibleWorkspaces,
@@ -127,7 +129,10 @@ export function AtsLayout() {
                             }`}
                           onClick={() => {
                             if (hasAccess) {
-                              switchWorkspace(workspace.id);
+                              if (!isActive) {
+                                switchWorkspace(workspace.id);
+                                toast.info(`Switched active workspace to ${workspace.name}.`);
+                              }
                               close();
                             }
                           }}
@@ -449,7 +454,9 @@ export function AtsLayout() {
               />
             </Card>
           ) : (
-            <Outlet />
+            <div key={activeWorkspaceId}>
+              <Outlet />
+            </div>
           )}
         </main>
 

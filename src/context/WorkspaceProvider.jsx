@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { apiRequest } from '../services/api';
 import { WORKSPACE_IDS } from '../types';
-import { getStorageItem, setStorageItem } from '../utils';
+import { getStorageItem, isSuperAdmin, setStorageItem } from '../utils';
 import { WorkspaceContext } from './contexts';
 
 const WORKSPACE_STORAGE_PREFIX = 'ashoka_ats_active_workspace_';
@@ -44,7 +44,11 @@ export function WorkspaceProvider({ children }) {
   }, [isAuthenticated]);
 
   const accessibleWorkspaces = useMemo(() => {
-    if (!user || !Array.isArray(user.workspaceIds)) {
+    if (!user) return [];
+    if (isSuperAdmin(user)) {
+      return allWorkspaces;
+    }
+    if (!Array.isArray(user.workspaceIds)) {
       return [];
     }
     return allWorkspaces.filter((workspace) => user.workspaceIds.includes(workspace.id));
