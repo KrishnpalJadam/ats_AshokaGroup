@@ -1,25 +1,56 @@
 import { AlertCircle, Check, Lock, Mail, User } from 'lucide-react';
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Input } from '../../components';
 import { ROUTES } from '../../config/routes';
 import { useAuth } from '../../hooks/useAuth';
-import { MOCK_INVITATION, getWorkspaceById } from '../../mock';
+import { apiRequest } from '../../services/api';
 import { evaluatePasswordStrength, validateRequired } from '../../utils';
+
+const DEFAULT_INVITE = {
+  token: 'invite-ashoka-2026',
+  email: 'kavya.patel@ashokagroup.com',
+  fullName: 'Kavya Patel',
+  invitedBy: 'Rahul Sharma (Group HR Head)',
+  role: 'hr_executive',
+  roleLabel: 'HR Executive / Recruiter',
+  workspaceIds: ['ashoka-internal', 'external-franchise'],
+};
 
 export function AcceptInvitationPage() {
   const { acceptInvitation } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get('token') || DEFAULT_INVITE.token;
 
-  const [fullName, setFullName] = useState(MOCK_INVITATION.fullName);
+  const [invitation, setInvitation] = useState(DEFAULT_INVITE);
+  const [fullName, setFullName] = useState(DEFAULT_INVITE.fullName);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiRequest(`/auth/invitations/${encodeURIComponent(inviteToken)}`, { auth: false })
+      .then((res) => {
+        if (!cancelled && res?.invitation) {
+          setInvitation(res.invitation);
+          setFullName(res.invitation.fullName || '');
+        }
+      })
+      .catch(() => {
+        // Keep default invitation fallback if token not found
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteToken]);
 
   const strength = evaluatePasswordStrength(password);
   const passwordsMatch = Boolean(password) && password === confirmPassword;
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
 
@@ -39,17 +70,24 @@ export function AcceptInvitationPage() {
       return;
     }
 
-    const result = acceptInvitation({
+    setSubmitting(true);
+    const result = await acceptInvitation({
+      token: invitation.token,
       fullName,
-      email: MOCK_INVITATION.email,
-      role: MOCK_INVITATION.role,
-      roleLabel: MOCK_INVITATION.roleLabel,
-      workspaceIds: MOCK_INVITATION.workspaceIds,
+      email: invitation.email,
+      password,
+      role: invitation.role,
+      roleLabel: invitation.roleLabel,
+      workspaceIds: invitation.workspaceIds,
     });
+    setSubmitting(false);
 
-    if (result.success) {
-      navigate(result.redirectTo, { replace: true });
+    if (!result.success) {
+      setError(result.error || 'Unable to activate account.');
+      return;
     }
+
+    navigate(result.redirectTo, { replace: true });
   };
 
   return (
@@ -62,19 +100,16 @@ export function AcceptInvitationPage() {
       </div>
 
       <div className="invite-banner">
-        <div className="invite-banner__title">You were invited by {MOCK_INVITATION.invitedBy}</div>
+        <div className="invite-banner__title">You were invited by {invitation.invitedBy}</div>
         <div className="invite-banner__detail">
-          Assigned Role: <strong>{MOCK_INVITATION.roleLabel}</strong>
+          Assigned Role: <strong>{invitation.roleLabel}</strong>
         </div>
         <div className="invite-banner__badges">
-          {MOCK_INVITATION.workspaceIds.map((wsId) => {
-            const workspace = getWorkspaceById(wsId);
-            return (
-              <Badge key={wsId} tone="green">
-                {workspace?.name || wsId}
-              </Badge>
-            );
-          })}
+          {(invitation.workspaceIds || []).map((wsId) => (
+            <Badge key={wsId} tone="green">
+              {wsId === 'ashoka-internal' ? 'Ashoka Internal' : 'External Franchise / Client'}
+            </Badge>
+          ))}
         </div>
       </div>
 
@@ -89,7 +124,7 @@ export function AcceptInvitationPage() {
         <Input
           label="Invited Email"
           type="email"
-          value={MOCK_INVITATION.email}
+          value={invitation.email}
           disabled
           leftIcon={<Mail size={16} />}
         />
@@ -143,8 +178,8 @@ export function AcceptInvitationPage() {
           </div>
         </div>
 
-        <Button type="submit" variant="primary" size="lg" fullWidth>
-          Activate Account &amp; Enter ATS
+        <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
+          {submitting ? 'Activating Account...' : 'Activate Account & Enter ATS'}
         </Button>
       </form>
 

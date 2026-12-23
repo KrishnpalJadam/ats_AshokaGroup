@@ -1,23 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
-import {
-  MOCK_APPLICATIONS,
-  MOCK_ASSESSMENTS,
-  MOCK_ASSESSMENT_SUBMISSIONS,
-  MOCK_ATS_ACTIVITIES,
-  MOCK_ATS_SETTINGS,
-  MOCK_BRANDS,
-  MOCK_CANDIDATES,
-  MOCK_INTERVIEWS,
-  MOCK_JOBS,
-  MOCK_NOTIFICATION_LOGS,
-  MOCK_NOTIFICATION_TEMPLATES,
-  MOCK_OFFERS,
-  MOCK_ONBOARDINGS,
-  MOCK_REQUISITIONS,
-  MOCK_SELECTIONS,
-  getBrandById,
-} from '../mock';
+import { apiRequest } from '../services/api';
 import {
   APPLICATION_STATUSES,
   ASSESSMENT_KINDS,
@@ -29,30 +12,29 @@ import {
   OFFER_STATUSES,
   ONBOARDING_DOC_STATUSES,
   REQUISITION_STATUSES,
-  SELECTION_DECISIONS,
 } from '../types';
-import {
-  getStorageItem,
-  setStorageItem,
-} from '../utils';
 import { AtsDataContext } from './contexts';
 
-const STORAGE_KEYS = {
-  REQUISITIONS: 'ashoka_ats_requisitions_v6',
-  JOBS: 'ashoka_ats_jobs_v6',
-  CANDIDATES: 'ashoka_ats_candidates_v6',
-  APPLICATIONS: 'ashoka_ats_applications_v6',
-  ACTIVITIES: 'ashoka_ats_activities_v6',
-  ASSESSMENTS: 'ashoka_ats_assessments_v6',
-  SUBMISSIONS: 'ashoka_ats_submissions_v6',
-  INTERVIEWS: 'ashoka_ats_interviews_v6',
-  SELECTIONS: 'ashoka_ats_selections_v6',
-  OFFERS: 'ashoka_ats_offers_v6',
-  ONBOARDINGS: 'ashoka_ats_onboardings_v6',
-  NOTIFICATION_LOGS: 'ashoka_ats_notif_logs_v6',
-  NOTIFICATION_TEMPLATES: 'ashoka_ats_notif_templates_v6',
-  SETTINGS: 'ashoka_ats_settings_v6',
-  BRANDS: 'ashoka_ats_brands_v6',
+const EMPTY_SETTINGS = {
+  company: {
+    name: 'Ashoka Group',
+    tagline: 'Grow Together',
+    email: 'hr@ashokagroup.com',
+    phone: '',
+    address: '',
+    website: '',
+    logoLabel: 'Ashoka Group Official Emblem',
+  },
+  notificationNumber: {
+    number: '',
+    label: 'Ashoka Group Official Recruitment Notification Number',
+    note: '',
+  },
+  departments: [],
+  jobCategories: [],
+  locations: [],
+  reportingLocations: [],
+  employmentTypes: ['Full-Time', 'Part-Time', 'Contract'],
 };
 
 function mapStageToDashboardStatus(stage) {
@@ -82,129 +64,104 @@ function mapStageToDashboardStatus(stage) {
   }
 }
 
-function mapStageToNotificationEvent(stage) {
-  switch (stage) {
-    case 'Shortlisted':
-      return NOTIFICATION_EVENTS.CANDIDATE_SHORTLISTED;
-    case 'Scheduled for Interview':
-    case 'Second Round':
-      return NOTIFICATION_EVENTS.INTERVIEW_SCHEDULED;
-    case 'Offer Letter':
-      return NOTIFICATION_EVENTS.OFFER_RELEASED;
-    case 'Acceptance':
-      return NOTIFICATION_EVENTS.OFFER_ACCEPTED;
-    case 'Onboarding':
-      return NOTIFICATION_EVENTS.ONBOARDING_STARTED;
-    default:
-      return null;
-  }
-}
-
 export function AtsDataProvider({ children }) {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
 
-  const [brands, setBrands] = useState(() => getStorageItem(STORAGE_KEYS.BRANDS, MOCK_BRANDS));
-  const [requisitions, setRequisitions] = useState(() =>
-    getStorageItem(STORAGE_KEYS.REQUISITIONS, MOCK_REQUISITIONS),
-  );
-  const [jobs, setJobs] = useState(() => getStorageItem(STORAGE_KEYS.JOBS, MOCK_JOBS));
-  const [candidates, setCandidates] = useState(() =>
-    getStorageItem(STORAGE_KEYS.CANDIDATES, MOCK_CANDIDATES),
-  );
-  const [applications, setApplications] = useState(() =>
-    getStorageItem(STORAGE_KEYS.APPLICATIONS, MOCK_APPLICATIONS),
-  );
-  const [atsActivities, setAtsActivities] = useState(() =>
-    getStorageItem(STORAGE_KEYS.ACTIVITIES, MOCK_ATS_ACTIVITIES),
-  );
-  const [assessments, setAssessments] = useState(() =>
-    getStorageItem(STORAGE_KEYS.ASSESSMENTS, MOCK_ASSESSMENTS),
-  );
-  const [assessmentSubmissions, setAssessmentSubmissions] = useState(() =>
-    getStorageItem(STORAGE_KEYS.SUBMISSIONS, MOCK_ASSESSMENT_SUBMISSIONS),
-  );
-  const [interviews, setInterviews] = useState(() =>
-    getStorageItem(STORAGE_KEYS.INTERVIEWS, MOCK_INTERVIEWS),
-  );
-  const [selections, setSelections] = useState(() =>
-    getStorageItem(STORAGE_KEYS.SELECTIONS, MOCK_SELECTIONS),
-  );
-  const [offers, setOffers] = useState(() => getStorageItem(STORAGE_KEYS.OFFERS, MOCK_OFFERS));
-  const [onboardings, setOnboardings] = useState(() =>
-    getStorageItem(STORAGE_KEYS.ONBOARDINGS, MOCK_ONBOARDINGS),
-  );
-  const [notificationLogs, setNotificationLogs] = useState(() =>
-    getStorageItem(STORAGE_KEYS.NOTIFICATION_LOGS, MOCK_NOTIFICATION_LOGS),
-  );
-  const [notificationTemplates, setNotificationTemplates] = useState(() =>
-    getStorageItem(STORAGE_KEYS.NOTIFICATION_TEMPLATES, MOCK_NOTIFICATION_TEMPLATES),
-  );
-  const [atsSettings, setAtsSettings] = useState(() =>
-    getStorageItem(STORAGE_KEYS.SETTINGS, MOCK_ATS_SETTINGS),
-  );
+  const [brands, setBrands] = useState([]);
+  const [requisitions, setRequisitions] = useState([]);
+  const [jobs, setJobs] = useState([]);
+  const [candidates, setCandidates] = useState([]);
+  const [applications, setApplications] = useState([]);
+  const [atsActivities, setAtsActivities] = useState([]);
+  const [assessments, setAssessments] = useState([]);
+  const [assessmentSubmissions, setAssessmentSubmissions] = useState([]);
+  const [interviews, setInterviews] = useState([]);
+  const [interviewers, setInterviewers] = useState([]);
+  const [selections, setSelections] = useState([]);
+  const [offers, setOffers] = useState([]);
+  const [onboardings, setOnboardings] = useState([]);
+  const [notificationLogs, setNotificationLogs] = useState([]);
+  const [notificationTemplates, setNotificationTemplates] = useState([]);
+  const [atsSettings, setAtsSettings] = useState(EMPTY_SETTINGS);
+  const [loading, setLoading] = useState(false);
 
-  const appendAtsActivity = useCallback((workspaceId, title, meta) => {
-    const entry = {
-      id: `ats-act-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      workspaceId,
-      title,
-      meta,
-      createdAt: new Date().toISOString(),
-    };
-    setAtsActivities((prev) => {
-      const next = [entry, ...prev];
-      setStorageItem(STORAGE_KEYS.ACTIVITIES, next);
-      return next;
-    });
+  const refreshAtsData = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setLoading(true);
+    try {
+      const data = await apiRequest('/ats/bootstrap');
+      setBrands(data.brands || []);
+      setRequisitions(data.requisitions || []);
+      setJobs(data.jobs || []);
+      setCandidates(data.candidates || []);
+      setApplications(data.applications || []);
+      setAtsActivities(data.atsActivities || []);
+      setAssessments(data.assessments || []);
+      setAssessmentSubmissions(data.assessmentSubmissions || []);
+      setInterviews(data.interviews || []);
+      setInterviewers(data.interviewers || []);
+      setSelections(data.selections || []);
+      setOffers(data.offers || []);
+      setOnboardings(data.onboardings || []);
+      setNotificationLogs(data.notificationLogs || []);
+      setNotificationTemplates(data.notificationTemplates || []);
+      setAtsSettings(data.atsSettings || EMPTY_SETTINGS);
+    } catch (err) {
+      console.error('Failed to load ATS data:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setBrands([]);
+      setRequisitions([]);
+      setJobs([]);
+      setCandidates([]);
+      setApplications([]);
+      setAtsActivities([]);
+      setAssessments([]);
+      setAssessmentSubmissions([]);
+      setInterviews([]);
+      setInterviewers([]);
+      setSelections([]);
+      setOffers([]);
+      setOnboardings([]);
+      setNotificationLogs([]);
+      setNotificationTemplates([]);
+      setAtsSettings(EMPTY_SETTINGS);
+      return;
+    }
+    refreshAtsData();
+  }, [isAuthenticated, refreshAtsData]);
+
+  const prependActivities = useCallback((items) => {
+    const valid = (Array.isArray(items) ? items : [items]).filter(Boolean);
+    if (valid.length === 0) return;
+    setAtsActivities((prev) => [...valid, ...prev]);
   }, []);
 
-  const logNotification = useCallback(
-    ({
-      workspaceId,
-      applicationId,
-      candidateId,
-      jobId,
-      eventType,
-      channel = NOTIFICATION_CHANNELS.EMAIL,
-      deliveryStatus = NOTIFICATION_DELIVERY_STATUSES.SENT,
-      messagePreview = '',
-    }) => {
-      const entry = {
-        id: `nlog-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        workspaceId,
-        applicationId,
-        candidateId,
-        jobId,
-        eventType,
-        channel,
-        deliveryStatus,
-        messagePreview:
-          messagePreview || `Mock ${channel} notification for ${eventType}.`,
-        unread: true,
-        sentAt: new Date().toISOString(),
-      };
-      setNotificationLogs((prev) => {
-        const next = [entry, ...prev];
-        setStorageItem(STORAGE_KEYS.NOTIFICATION_LOGS, next);
-        return next;
-      });
-      return entry;
-    },
-    [],
-  );
+  const prependNotifications = useCallback((items) => {
+    const valid = (Array.isArray(items) ? items : [items]).filter(Boolean);
+    if (valid.length === 0) return;
+    setNotificationLogs((prev) => [...valid, ...prev]);
+  }, []);
 
   // Manpower Requisitions
   const addRequisition = useCallback(
     (payload) => {
       const prefix = payload.workspaceId === 'external-franchise' ? 'FRN' : 'INT';
       const codeNum = 100 + requisitions.length + 1;
-      const newReq = {
-        id: `req-${Date.now()}`,
+      const tempId = `req-temp-${Date.now()}`;
+      const brand = brands.find((b) => b.id === payload.brandId);
+      const optimisticReq = {
+        id: tempId,
         requisitionCode: `MPR-${prefix}-${codeNum}`,
         workspaceId: payload.workspaceId,
         jobTitle: payload.jobTitle.trim(),
         brandId: payload.brandId,
-        clientName: (payload.clientName || '').trim() || getBrandById(payload.brandId)?.name || '',
+        clientName: (payload.clientName || '').trim() || brand?.name || '',
         department: payload.department.trim(),
         vacancies: Number(payload.vacancies) || 1,
         jobLocation: payload.jobLocation.trim(),
@@ -221,28 +178,32 @@ export function AtsDataProvider({ children }) {
         updatedAt: new Date().toISOString(),
       };
 
-      setRequisitions((prev) => {
-        const next = [newReq, ...prev];
-        setStorageItem(STORAGE_KEYS.REQUISITIONS, next);
-        return next;
-      });
+      setRequisitions((prev) => [optimisticReq, ...prev]);
 
-      appendAtsActivity(
-        newReq.workspaceId,
-        'Manpower requisition created',
-        `${newReq.jobTitle} (${newReq.requisitionCode}) • ${newReq.status}`,
-      );
+      apiRequest('/ats/requisitions', { method: 'POST', body: payload })
+        .then((res) => {
+          if (res?.requisition) {
+            setRequisitions((prev) =>
+              prev.map((r) => (r.id === tempId ? res.requisition : r)),
+            );
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to add requisition:', err);
+          refreshAtsData();
+        });
 
-      return newReq;
+      return optimisticReq;
     },
-    [requisitions.length, user, appendAtsActivity],
+    [requisitions.length, brands, user, prependActivities, refreshAtsData],
   );
 
   const updateRequisition = useCallback(
     (reqId, payload) => {
       let updatedReq = null;
-      setRequisitions((prev) => {
-        const next = prev.map((req) => {
+      setRequisitions((prev) =>
+        prev.map((req) => {
           if (req.id !== reqId) return req;
           updatedReq = {
             ...req,
@@ -255,27 +216,30 @@ export function AtsDataProvider({ children }) {
             updatedAt: new Date().toISOString(),
           };
           return updatedReq;
-        });
-        setStorageItem(STORAGE_KEYS.REQUISITIONS, next);
-        return next;
-      });
+        }),
+      );
 
-      if (updatedReq) {
-        appendAtsActivity(
-          updatedReq.workspaceId,
-          'Manpower requisition updated',
-          `${updatedReq.jobTitle} (${updatedReq.requisitionCode}) • ${updatedReq.status}`,
-        );
-      }
+      apiRequest(`/ats/requisitions/${reqId}`, { method: 'PATCH', body: payload })
+        .then((res) => {
+          if (res?.requisition) {
+            setRequisitions((prev) =>
+              prev.map((r) => (r.id === reqId ? res.requisition : r)),
+            );
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to update requisition:', err);
+          refreshAtsData();
+        });
+
       return updatedReq;
     },
-    [appendAtsActivity],
+    [prependActivities, refreshAtsData],
   );
 
   const updateRequisitionStatus = useCallback(
-    (reqId, status) => {
-      return updateRequisition(reqId, { status });
-    },
+    (reqId, status) => updateRequisition(reqId, { status }),
     [updateRequisition],
   );
 
@@ -289,13 +253,15 @@ export function AtsDataProvider({ children }) {
         : [payload.brandId];
       const vacancies = Number(payload.vacancies) || 1;
       const jobLocation = payload.isAllIndia ? 'All India' : payload.jobLocation.trim();
+      const brand = brands.find((b) => b.id === payload.brandId);
+      const tempId = `job-temp-${Date.now()}`;
 
-      const newJob = {
-        id: `job-${Date.now()}`,
+      const optimisticJob = {
+        id: tempId,
         requisitionCode: `JOB-${prefix}-${codeNum}`,
         workspaceId: payload.workspaceId,
         brandId: payload.brandId,
-        clientName: (payload.clientName || '').trim() || getBrandById(payload.brandId)?.name || '',
+        clientName: (payload.clientName || '').trim() || brand?.name || '',
         title: payload.title.trim(),
         department: payload.department.trim(),
         location: jobLocation,
@@ -325,34 +291,37 @@ export function AtsDataProvider({ children }) {
         applicationDeadline: payload.applicationDeadline || '',
       };
 
-      setJobs((prev) => {
-        const next = [newJob, ...prev];
-        setStorageItem(STORAGE_KEYS.JOBS, next);
-        return next;
-      });
+      setJobs((prev) => [optimisticJob, ...prev]);
 
-      if (payload.sourceRequisitionId && newJob.status === JOB_STATUSES.PUBLISHED) {
-        updateRequisitionStatus(payload.sourceRequisitionId, REQUISITION_STATUSES.PUBLISHED);
-      }
+      apiRequest('/ats/jobs', { method: 'POST', body: payload })
+        .then((res) => {
+          if (res?.job) {
+            setJobs((prev) => prev.map((j) => (j.id === tempId ? res.job : j)));
+          }
+          if (res?.updatedRequisition) {
+            setRequisitions((prev) =>
+              prev.map((r) =>
+                r.id === res.updatedRequisition.id ? res.updatedRequisition : r,
+              ),
+            );
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to create job:', err);
+          refreshAtsData();
+        });
 
-      appendAtsActivity(
-        newJob.workspaceId,
-        newJob.status === JOB_STATUSES.PUBLISHED
-          ? `Job published to ${newJob.publishedWebsites.length} brand portal(s)`
-          : 'New job draft created',
-        `${newJob.title} (${newJob.jobLocation})`,
-      );
-
-      return newJob;
+      return optimisticJob;
     },
-    [jobs.length, user, updateRequisitionStatus, appendAtsActivity],
+    [jobs.length, brands, user, prependActivities, refreshAtsData],
   );
 
   const updateJob = useCallback(
     (jobId, payload) => {
       let updatedJob = null;
-      setJobs((prev) => {
-        const next = prev.map((job) => {
+      setJobs((prev) =>
+        prev.map((job) => {
           if (job.id !== jobId) return job;
           const vacancies =
             payload.vacancies !== undefined ? Number(payload.vacancies) || 1 : job.vacancies;
@@ -377,21 +346,24 @@ export function AtsDataProvider({ children }) {
               : job.closingDate,
           };
           return updatedJob;
-        });
-        setStorageItem(STORAGE_KEYS.JOBS, next);
-        return next;
-      });
+        }),
+      );
 
-      if (updatedJob) {
-        appendAtsActivity(
-          updatedJob.workspaceId,
-          'Job posting updated',
-          `${updatedJob.title} • ${updatedJob.status}`,
-        );
-      }
+      apiRequest(`/ats/jobs/${jobId}`, { method: 'PATCH', body: payload })
+        .then((res) => {
+          if (res?.job) {
+            setJobs((prev) => prev.map((j) => (j.id === jobId ? res.job : j)));
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to update job:', err);
+          refreshAtsData();
+        });
+
       return updatedJob;
     },
-    [appendAtsActivity],
+    [prependActivities, refreshAtsData],
   );
 
   const publishJob = useCallback(
@@ -404,40 +376,69 @@ export function AtsDataProvider({ children }) {
             ? target.publishedWebsites
             : [target?.brandId || 'brd-ashoka-group'];
 
-      const updated = updateJob(jobId, {
-        status: JOB_STATUSES.PUBLISHED,
-        publishedWebsites: websites,
-      });
+      let updatedJob = null;
+      setJobs((prev) =>
+        prev.map((job) => {
+          if (job.id !== jobId) return job;
+          updatedJob = { ...job, status: JOB_STATUSES.PUBLISHED, publishedWebsites: websites };
+          return updatedJob;
+        }),
+      );
 
-      if (updated) {
-        const siteNames = websites
-          .map((id) => getBrandById(id)?.name || id)
-          .join(', ');
-        appendAtsActivity(
-          updated.workspaceId,
-          'Job published across career portals',
-          `${updated.title} live on: ${siteNames}`,
-        );
-      }
-      return updated;
+      apiRequest(`/ats/jobs/${jobId}/publish`, {
+        method: 'POST',
+        body: { selectedWebsites: websites },
+      })
+        .then((res) => {
+          if (res?.job) {
+            setJobs((prev) => prev.map((j) => (j.id === jobId ? res.job : j)));
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to publish job:', err);
+          refreshAtsData();
+        });
+
+      return updatedJob;
     },
-    [jobs, updateJob, appendAtsActivity],
+    [jobs, prependActivities, refreshAtsData],
   );
 
   const closeJob = useCallback(
     (jobId) => {
-      return updateJob(jobId, { status: JOB_STATUSES.CLOSED });
+      let updatedJob = null;
+      setJobs((prev) =>
+        prev.map((job) => {
+          if (job.id !== jobId) return job;
+          updatedJob = { ...job, status: JOB_STATUSES.CLOSED };
+          return updatedJob;
+        }),
+      );
+
+      apiRequest(`/ats/jobs/${jobId}/close`, { method: 'POST' })
+        .then((res) => {
+          if (res?.job) {
+            setJobs((prev) => prev.map((j) => (j.id === jobId ? res.job : j)));
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to close job:', err);
+          refreshAtsData();
+        });
+
+      return updatedJob;
     },
-    [updateJob],
+    [prependActivities, refreshAtsData],
   );
 
-  // Phase 4: Candidate & Pipeline Actions
+  // Candidate & Pipeline Actions
   const addCandidateNote = useCallback(
     (candidateId, text) => {
       const cleanText = (text || '').trim();
       if (!cleanText) return null;
 
-      let targetCand = null;
       const newNote = {
         id: `note-${Date.now()}`,
         author: user?.fullName || 'Ashoka HR',
@@ -445,57 +446,87 @@ export function AtsDataProvider({ children }) {
         createdAt: new Date().toISOString(),
       };
 
-      setCandidates((prev) => {
-        const next = prev.map((c) => {
-          if (c.id !== candidateId) return c;
-          targetCand = {
-            ...c,
-            hrNotes: [newNote, ...(c.hrNotes || [])],
-          };
-          return targetCand;
-        });
-        setStorageItem(STORAGE_KEYS.CANDIDATES, next);
-        return next;
-      });
+      setCandidates((prev) =>
+        prev.map((c) =>
+          c.id === candidateId ? { ...c, hrNotes: [newNote, ...(c.hrNotes || [])] } : c,
+        ),
+      );
 
-      if (targetCand) {
-        appendAtsActivity(
-          targetCand.workspaceId,
-          'HR note added to candidate',
-          `${targetCand.fullName}: "${cleanText.slice(0, 60)}"`,
-        );
-      }
+      apiRequest(`/ats/candidates/${candidateId}/notes`, {
+        method: 'POST',
+        body: { text: cleanText },
+      })
+        .then((res) => {
+          if (res?.candidate) {
+            setCandidates((prev) =>
+              prev.map((c) => (c.id === candidateId ? res.candidate : c)),
+            );
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to add candidate note:', err);
+          refreshAtsData();
+        });
+
       return newNote;
     },
-    [user, appendAtsActivity],
+    [user, prependActivities, refreshAtsData],
   );
 
-  const addCandidateTag = useCallback((candidateId, tag) => {
-    const cleanTag = (tag || '').trim();
-    if (!cleanTag) return;
+  const addCandidateTag = useCallback(
+    (candidateId, tag) => {
+      const cleanTag = (tag || '').trim();
+      if (!cleanTag) return;
 
-    setCandidates((prev) => {
-      const next = prev.map((c) => {
-        if (c.id !== candidateId) return c;
-        const existing = c.tags || [];
-        if (existing.some((t) => t.toLowerCase() === cleanTag.toLowerCase())) return c;
-        return { ...c, tags: [...existing, cleanTag] };
-      });
-      setStorageItem(STORAGE_KEYS.CANDIDATES, next);
-      return next;
-    });
-  }, []);
+      setCandidates((prev) =>
+        prev.map((c) => {
+          if (c.id !== candidateId) return c;
+          const existing = c.tags || [];
+          if (existing.some((t) => t.toLowerCase() === cleanTag.toLowerCase())) return c;
+          return { ...c, tags: [...existing, cleanTag] };
+        }),
+      );
 
-  const removeCandidateTag = useCallback((candidateId, tag) => {
-    setCandidates((prev) => {
-      const next = prev.map((c) => {
-        if (c.id !== candidateId) return c;
-        return { ...c, tags: (c.tags || []).filter((t) => t !== tag) };
+      apiRequest(`/ats/candidates/${candidateId}/tags`, {
+        method: 'POST',
+        body: { tag: cleanTag },
+      })
+        .then((res) => {
+          if (res?.candidate) {
+            setCandidates((prev) =>
+              prev.map((c) => (c.id === candidateId ? res.candidate : c)),
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to add candidate tag:', err);
+          refreshAtsData();
+        });
+    },
+    [refreshAtsData],
+  );
+
+  const removeCandidateTag = useCallback(
+    (candidateId, tag) => {
+      setCandidates((prev) =>
+        prev.map((c) =>
+          c.id === candidateId
+            ? { ...c, tags: (c.tags || []).filter((t) => t !== tag) }
+            : c,
+        ),
+      );
+
+      apiRequest(`/ats/candidates/${candidateId}/tags`, {
+        method: 'DELETE',
+        body: { tag },
+      }).catch((err) => {
+        console.error('Failed to remove candidate tag:', err);
+        refreshAtsData();
       });
-      setStorageItem(STORAGE_KEYS.CANDIDATES, next);
-      return next;
-    });
-  }, []);
+    },
+    [refreshAtsData],
+  );
 
   const mergeDuplicateCandidates = useCallback(
     (primaryId, duplicateId) => {
@@ -510,44 +541,40 @@ export function AtsDataProvider({ children }) {
           ),
         ),
       );
-      const mergedNotes = [
-        ...(primary.hrNotes || []),
-        ...(duplicate.hrNotes || []),
-        {
-          id: `note-merge-${Date.now()}`,
-          author: user?.fullName || 'Ashoka HR',
-          text: `Merged duplicate profile (${duplicate.fullName} / ${duplicate.email}) into this candidate record.`,
-          createdAt: new Date().toISOString(),
-        },
-      ];
 
-      setApplications((prev) => {
-        const next = prev.map((app) =>
+      setApplications((prev) =>
+        prev.map((app) =>
           app.candidateId === duplicateId ? { ...app, candidateId: primaryId } : app,
-        );
-        setStorageItem(STORAGE_KEYS.APPLICATIONS, next);
-        return next;
-      });
-
-      setCandidates((prev) => {
-        const next = prev
-          .filter((c) => c.id !== duplicateId)
-          .map((c) =>
-            c.id === primaryId ? { ...c, tags: mergedTags, hrNotes: mergedNotes } : c,
-          );
-        setStorageItem(STORAGE_KEYS.CANDIDATES, next);
-        return next;
-      });
-
-      appendAtsActivity(
-        primary.workspaceId,
-        'Duplicate candidate profiles merged',
-        `Merged ${duplicate.fullName} into ${primary.fullName}`,
+        ),
       );
+      setCandidates((prev) =>
+        prev
+          .filter((c) => c.id !== duplicateId)
+          .map((c) => (c.id === primaryId ? { ...c, tags: mergedTags } : c)),
+      );
+
+      apiRequest('/ats/candidates/merge', {
+        method: 'POST',
+        body: { primaryId, duplicateId },
+      })
+        .then((res) => {
+          if (res?.primary) {
+            setCandidates((prev) =>
+              prev
+                .filter((c) => c.id !== duplicateId)
+                .map((c) => (c.id === primaryId ? res.primary : c)),
+            );
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to merge candidates:', err);
+          refreshAtsData();
+        });
 
       return true;
     },
-    [candidates, user, appendAtsActivity],
+    [candidates, prependActivities, refreshAtsData],
   );
 
   const updateApplicationStage = useCallback(
@@ -555,13 +582,10 @@ export function AtsDataProvider({ children }) {
       let updatedApp = null;
       const nowIso = new Date().toISOString();
 
-      setApplications((prev) => {
-        const next = prev.map((app) => {
+      setApplications((prev) =>
+        prev.map((app) => {
           if (app.id !== applicationId) return app;
-          const prevTimeline = (app.timeline || []).map((t) => ({
-            ...t,
-            status: 'Completed',
-          }));
+          const prevTimeline = (app.timeline || []).map((t) => ({ ...t, status: 'Completed' }));
           const stepNote =
             noteText.trim() || `Stage updated to ${newStage} by ${user?.fullName || 'HR'}`;
 
@@ -572,59 +596,41 @@ export function AtsDataProvider({ children }) {
             updatedAt: nowIso,
             timeline: [
               ...prevTimeline,
-              {
-                label: newStage,
-                status: 'Current',
-                date: nowIso,
-                note: stepNote,
-              },
+              { label: newStage, status: 'Current', date: nowIso, note: stepNote },
             ],
           };
           return updatedApp;
+        }),
+      );
+
+      apiRequest(`/ats/applications/${applicationId}/stage`, {
+        method: 'PATCH',
+        body: { stage: newStage, noteText },
+      })
+        .then((res) => {
+          if (res?.application) {
+            setApplications((prev) =>
+              prev.map((a) => (a.id === applicationId ? res.application : a)),
+            );
+          }
+          prependActivities(res?.activity);
+          prependNotifications(res?.notification);
+        })
+        .catch((err) => {
+          console.error('Failed to update application stage:', err);
+          refreshAtsData();
         });
-        setStorageItem(STORAGE_KEYS.APPLICATIONS, next);
-        return next;
-      });
 
-      if (updatedApp) {
-        const cand = candidates.find((c) => c.id === updatedApp.candidateId);
-        const job = jobs.find((j) => j.id === updatedApp.jobId);
-        appendAtsActivity(
-          updatedApp.workspaceId,
-          `Pipeline stage updated to ${newStage}`,
-          `${cand?.fullName || 'Candidate'} • ${job?.title || 'Job'}`,
-        );
-
-        const mappedEvent = mapStageToNotificationEvent(newStage);
-        if (mappedEvent) {
-          logNotification({
-            workspaceId: updatedApp.workspaceId,
-            applicationId: updatedApp.id,
-            candidateId: updatedApp.candidateId,
-            jobId: updatedApp.jobId,
-            eventType: mappedEvent,
-            channel:
-              mappedEvent === NOTIFICATION_EVENTS.CANDIDATE_SHORTLISTED ||
-              mappedEvent === NOTIFICATION_EVENTS.ONBOARDING_STARTED
-                ? NOTIFICATION_CHANNELS.WHATSAPP
-                : NOTIFICATION_CHANNELS.EMAIL,
-            deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
-            messagePreview: `${mappedEvent} update sent to ${cand?.fullName || 'Candidate'} for ${job?.title || 'Role'}.`,
-          });
-        }
-      }
       return updatedApp;
     },
-    [user, candidates, jobs, appendAtsActivity, logNotification],
+    [user, prependActivities, prependNotifications, refreshAtsData],
   );
 
   const updateApplicationInterview = useCallback(
     (applicationId, interviewDetails) => {
       let updatedApp = null;
-      const nowIso = new Date().toISOString();
-
-      setApplications((prev) => {
-        const next = prev.map((app) => {
+      setApplications((prev) =>
+        prev.map((app) => {
           if (app.id !== applicationId) return app;
           updatedApp = {
             ...app,
@@ -632,25 +638,32 @@ export function AtsDataProvider({ children }) {
               ? `${interviewDetails.date}T10:00:00Z`
               : app.interviewDate,
             interviewDetails,
-            updatedAt: nowIso,
+            updatedAt: new Date().toISOString(),
           };
           return updatedApp;
-        });
-        setStorageItem(STORAGE_KEYS.APPLICATIONS, next);
-        return next;
-      });
+        }),
+      );
 
-      if (updatedApp) {
-        const cand = candidates.find((c) => c.id === updatedApp.candidateId);
-        appendAtsActivity(
-          updatedApp.workspaceId,
-          'Interview details updated',
-          `${cand?.fullName || 'Candidate'} • ${interviewDetails.date}${interviewDetails.time ? ` (${interviewDetails.time})` : ''}`,
-        );
-      }
+      apiRequest(`/ats/applications/${applicationId}/interview`, {
+        method: 'PATCH',
+        body: { interviewDetails },
+      })
+        .then((res) => {
+          if (res?.application) {
+            setApplications((prev) =>
+              prev.map((a) => (a.id === applicationId ? res.application : a)),
+            );
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to update application interview:', err);
+          refreshAtsData();
+        });
+
       return updatedApp;
     },
-    [candidates, appendAtsActivity],
+    [prependActivities, refreshAtsData],
   );
 
   const reassignApplicationJob = useCallback(
@@ -659,197 +672,167 @@ export function AtsDataProvider({ children }) {
       if (!targetJob) return null;
 
       let updatedApp = null;
-      let oldJobTitle = '';
-      const nowIso = new Date().toISOString();
-
-      setApplications((prev) => {
-        const next = prev.map((app) => {
+      setApplications((prev) =>
+        prev.map((app) => {
           if (app.id !== applicationId) return app;
-          const oldJob = jobs.find((j) => j.id === app.jobId);
-          oldJobTitle = oldJob?.title || 'Previous Job';
-          const prevTimeline = (app.timeline || []).map((t) => ({
-            ...t,
-            status: 'Completed',
-          }));
-
           updatedApp = {
             ...app,
             jobId: targetJob.id,
             brandId: targetJob.brandId,
             stage: 'Shortlisted',
             status: APPLICATION_STATUSES.SHORTLISTED,
-            updatedAt: nowIso,
-            notes:
-              reason.trim() ||
-              `Reassigned from ${oldJobTitle} to ${targetJob.title} based on HR screening.`,
-            timeline: [
-              ...prevTimeline,
-              {
-                label: `Reassigned to ${targetJob.title}`,
-                status: 'Current',
-                date: nowIso,
-                note: `Moved from ${oldJobTitle} to ${targetJob.title} by ${
-                  user?.fullName || 'HR'
-                }`,
-              },
-            ],
+            updatedAt: new Date().toISOString(),
           };
           return updatedApp;
-        });
-        setStorageItem(STORAGE_KEYS.APPLICATIONS, next);
-        return next;
-      });
+        }),
+      );
 
-      if (updatedApp) {
-        const cand = candidates.find((c) => c.id === updatedApp.candidateId);
-        appendAtsActivity(
-          updatedApp.workspaceId,
-          'Application moved to suitable job',
-          `${cand?.fullName || 'Candidate'}: ${oldJobTitle} → ${targetJob.title}`,
-        );
-        logNotification({
-          workspaceId: updatedApp.workspaceId,
-          applicationId: updatedApp.id,
-          candidateId: updatedApp.candidateId,
-          jobId: targetJob.id,
-          eventType: NOTIFICATION_EVENTS.CANDIDATE_SHORTLISTED,
-          channel: NOTIFICATION_CHANNELS.WHATSAPP,
-          deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
-          messagePreview: `Hi ${cand?.fullName || 'Candidate'}, your profile has been shortlisted for ${targetJob.title}.`,
+      apiRequest(`/ats/applications/${applicationId}/reassign`, {
+        method: 'POST',
+        body: { targetJobId, reason },
+      })
+        .then((res) => {
+          if (res?.application) {
+            setApplications((prev) =>
+              prev.map((a) => (a.id === applicationId ? res.application : a)),
+            );
+          }
+          prependActivities(res?.activity);
+          prependNotifications(res?.notification);
+        })
+        .catch((err) => {
+          console.error('Failed to reassign application:', err);
+          refreshAtsData();
         });
-      }
 
       return updatedApp;
     },
-    [jobs, candidates, user, appendAtsActivity, logNotification],
+    [jobs, prependActivities, prependNotifications, refreshAtsData],
   );
 
   const addApplicationNote = useCallback(
     (applicationId, noteText) => {
       const clean = (noteText || '').trim();
       if (!clean) return;
-      const nowIso = new Date().toISOString();
 
-      setApplications((prev) => {
-        const next = prev.map((app) => {
+      setApplications((prev) =>
+        prev.map((app) => {
           if (app.id !== applicationId) return app;
           const prefix = app.notes ? `${app.notes}\n` : '';
           return {
             ...app,
             notes: `${prefix}[${user?.fullName || 'HR'}]: ${clean}`,
-            updatedAt: nowIso,
+            updatedAt: new Date().toISOString(),
           };
+        }),
+      );
+
+      apiRequest(`/ats/applications/${applicationId}/notes`, {
+        method: 'POST',
+        body: { noteText: clean },
+      })
+        .then((res) => {
+          if (res?.application) {
+            setApplications((prev) =>
+              prev.map((a) => (a.id === applicationId ? res.application : a)),
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to add application note:', err);
+          refreshAtsData();
         });
-        setStorageItem(STORAGE_KEYS.APPLICATIONS, next);
-        return next;
-      });
     },
-    [user],
+    [user, refreshAtsData],
   );
 
-  // Phase 5: Forms, Quizzes & Submissions
+  // Assessments
   const saveAssessment = useCallback(
     (payload) => {
       const nowIso = new Date().toISOString();
       const attachedJobIds = Array.isArray(payload.attachedJobIds) ? payload.attachedJobIds : [];
-      let savedItem = null;
+      const tempId =
+        payload.id || `${payload.kind === ASSESSMENT_KINDS.QUIZ ? 'quiz' : 'form'}-temp-${Date.now()}`;
+
+      const optimistic = {
+        ...payload,
+        id: tempId,
+        title: payload.title.trim(),
+        description: (payload.description || '').trim(),
+        attachedJobIds,
+        updatedAt: nowIso,
+      };
 
       if (payload.id) {
-        setAssessments((prev) => {
-          const next = prev.map((item) => {
-            if (item.id !== payload.id) return item;
-            savedItem = {
-              ...item,
-              ...payload,
-              title: payload.title.trim(),
-              description: (payload.description || '').trim(),
-              attachedJobIds,
-              updatedAt: nowIso,
-            };
-            return savedItem;
-          });
-          setStorageItem(STORAGE_KEYS.ASSESSMENTS, next);
-          return next;
-        });
+        setAssessments((prev) => prev.map((a) => (a.id === payload.id ? optimistic : a)));
       } else {
-        savedItem = {
-          ...payload,
-          id: `${payload.kind === ASSESSMENT_KINDS.QUIZ ? 'quiz' : 'form'}-${Date.now()}`,
-          title: payload.title.trim(),
-          description: (payload.description || '').trim(),
-          attachedJobIds,
-          updatedAt: nowIso,
-        };
-        setAssessments((prev) => {
-          const next = [savedItem, ...prev];
-          setStorageItem(STORAGE_KEYS.ASSESSMENTS, next);
-          return next;
-        });
+        setAssessments((prev) => [optimistic, ...prev]);
       }
 
-      if (savedItem) {
-        const fieldKey =
-          savedItem.kind === ASSESSMENT_KINDS.QUIZ ? 'customQuizId' : 'customFormId';
-        setJobs((prev) => {
-          const next = prev.map((job) => {
-            const shouldAttach = attachedJobIds.includes(job.id);
-            if (shouldAttach) {
-              return { ...job, [fieldKey]: savedItem.id };
-            }
-            if (job[fieldKey] === savedItem.id) {
-              return { ...job, [fieldKey]: null };
-            }
-            return job;
-          });
-          setStorageItem(STORAGE_KEYS.JOBS, next);
-          return next;
+      const fieldKey =
+        optimistic.kind === ASSESSMENT_KINDS.QUIZ ? 'customQuizId' : 'customFormId';
+      setJobs((prev) =>
+        prev.map((job) => {
+          if (attachedJobIds.includes(job.id)) return { ...job, [fieldKey]: tempId };
+          if (job[fieldKey] === tempId) return { ...job, [fieldKey]: null };
+          return job;
+        }),
+      );
+
+      apiRequest('/ats/assessments', { method: 'POST', body: payload })
+        .then((res) => {
+          if (res?.assessment) {
+            setAssessments((prev) =>
+              prev.map((a) => (a.id === tempId ? res.assessment : a)),
+            );
+            setJobs((prev) =>
+              prev.map((job) => {
+                if (attachedJobIds.includes(job.id)) {
+                  return { ...job, [fieldKey]: res.assessment.id };
+                }
+                if (job[fieldKey] === tempId || job[fieldKey] === res.assessment.id) {
+                  return { ...job, [fieldKey]: null };
+                }
+                return job;
+              }),
+            );
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to save assessment:', err);
+          refreshAtsData();
         });
 
-        appendAtsActivity(
-          savedItem.workspaceId,
-          `${savedItem.kind === ASSESSMENT_KINDS.QUIZ ? 'Quiz' : 'Form'} saved`,
-          `${savedItem.title} (${savedItem.questions.length} questions)`,
-        );
-      }
-
-      return savedItem;
+      return optimistic;
     },
-    [appendAtsActivity],
+    [prependActivities, refreshAtsData],
   );
 
   const deleteAssessment = useCallback(
     (assessmentId) => {
       const target = assessments.find((a) => a.id === assessmentId);
-      if (!target) return;
-
-      setAssessments((prev) => {
-        const next = prev.filter((a) => a.id !== assessmentId);
-        setStorageItem(STORAGE_KEYS.ASSESSMENTS, next);
-        return next;
-      });
-
-      const fieldKey = target.kind === ASSESSMENT_KINDS.QUIZ ? 'customQuizId' : 'customFormId';
-      setJobs((prev) => {
-        const next = prev.map((job) =>
-          job[fieldKey] === assessmentId ? { ...job, [fieldKey]: null } : job,
+      setAssessments((prev) => prev.filter((a) => a.id !== assessmentId));
+      if (target) {
+        const fieldKey = target.kind === ASSESSMENT_KINDS.QUIZ ? 'customQuizId' : 'customFormId';
+        setJobs((prev) =>
+          prev.map((job) => (job[fieldKey] === assessmentId ? { ...job, [fieldKey]: null } : job)),
         );
-        setStorageItem(STORAGE_KEYS.JOBS, next);
-        return next;
+      }
+
+      apiRequest(`/ats/assessments/${assessmentId}`, { method: 'DELETE' }).catch((err) => {
+        console.error('Failed to delete assessment:', err);
+        refreshAtsData();
       });
     },
-    [assessments],
+    [assessments, refreshAtsData],
   );
 
   const assignAssessmentToApplication = useCallback(
     (applicationId, assessmentId) => {
-      const app = applications.find((a) => a.id === applicationId);
-      const assessment = assessments.find((a) => a.id === assessmentId);
-      if (!app || !assessment) return null;
-
       let updatedApp = null;
-      const nowIso = new Date().toISOString();
-      setApplications((prev) => {
-        const next = prev.map((item) => {
+      setApplications((prev) =>
+        prev.map((item) => {
           if (item.id !== applicationId) return item;
           const prevAssigned = Array.isArray(item.assignedAssessmentIds)
             ? item.assignedAssessmentIds
@@ -857,46 +840,39 @@ export function AtsDataProvider({ children }) {
           const nextAssigned = prevAssigned.includes(assessmentId)
             ? prevAssigned
             : [...prevAssigned, assessmentId];
-          updatedApp = {
-            ...item,
-            assignedAssessmentIds: nextAssigned,
-            updatedAt: nowIso,
-          };
+          updatedApp = { ...item, assignedAssessmentIds: nextAssigned };
           return updatedApp;
-        });
-        setStorageItem(STORAGE_KEYS.APPLICATIONS, next);
-        return next;
-      });
-
-      const cand = candidates.find((c) => c.id === app.candidateId);
-      const job = jobs.find((j) => j.id === app.jobId);
-
-      logNotification({
-        workspaceId: app.workspaceId,
-        applicationId: app.id,
-        candidateId: app.candidateId,
-        jobId: app.jobId,
-        eventType: NOTIFICATION_EVENTS.ASSESSMENT_ASSIGNED,
-        channel: NOTIFICATION_CHANNELS.EMAIL,
-        deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
-        messagePreview: `Assigned "${assessment.title}" to ${cand?.fullName || 'Candidate'} for ${job?.title || 'Role'}.`,
-      });
-
-      appendAtsActivity(
-        app.workspaceId,
-        'Assessment assigned to candidate',
-        `${assessment.title} assigned to ${app.applicationCode}`,
+        }),
       );
+
+      apiRequest(`/ats/applications/${applicationId}/assign-assessment`, {
+        method: 'POST',
+        body: { assessmentId },
+      })
+        .then((res) => {
+          if (res?.application) {
+            setApplications((prev) =>
+              prev.map((a) => (a.id === applicationId ? res.application : a)),
+            );
+          }
+          prependActivities(res?.activity);
+          prependNotifications(res?.notification);
+        })
+        .catch((err) => {
+          console.error('Failed to assign assessment:', err);
+          refreshAtsData();
+        });
+
       return updatedApp;
     },
-    [applications, assessments, candidates, jobs, logNotification, appendAtsActivity],
+    [prependActivities, prependNotifications, refreshAtsData],
   );
 
   const evaluateManualAnswer = useCallback(
     (submissionId, { score, maxScore, manualNotes, status = 'Evaluated' }) => {
       let updatedSub = null;
-      setAssessmentSubmissions((prev) => {
-        const next = prev.map((sub) => {
+      setAssessmentSubmissions((prev) =>
+        prev.map((sub) => {
           if (sub.id !== submissionId) return sub;
           const numericScore = Number(score);
           const numericMax = Number(maxScore) || 10;
@@ -911,39 +887,97 @@ export function AtsDataProvider({ children }) {
             manualNotes: (manualNotes || '').trim(),
           };
           return updatedSub;
-        });
-        setStorageItem(STORAGE_KEYS.SUBMISSIONS, next);
-        return next;
-      });
+        }),
+      );
 
-      if (updatedSub) {
-        appendAtsActivity(
-          updatedSub.workspaceId,
-          'Manual assessment evaluated',
-          `${updatedSub.assessmentTitle} • ${updatedSub.scoreDisplay}`,
-        );
-      }
+      apiRequest(`/ats/assessments/submissions/${submissionId}/evaluate`, {
+        method: 'PATCH',
+        body: { score, maxScore, manualNotes, status },
+      })
+        .then((res) => {
+          if (res?.submission) {
+            setAssessmentSubmissions((prev) =>
+              prev.map((s) => (s.id === submissionId ? res.submission : s)),
+            );
+          }
+          prependActivities(res?.activity);
+        })
+        .catch((err) => {
+          console.error('Failed to evaluate submission:', err);
+          refreshAtsData();
+        });
+
       return updatedSub;
     },
-    [appendAtsActivity],
+    [prependActivities, refreshAtsData],
   );
 
-  // Phase 5: Interviews & Feedback
+  // Dynamic Interviewers CRUD
+  const createInterviewer = useCallback(async (payload) => {
+    const res = await apiRequest('/ats/interviewers', {
+      method: 'POST',
+      body: payload,
+    });
+    if (res?.interviewer) {
+      setInterviewers((prev) =>
+        [...prev, res.interviewer].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+    }
+    return res?.interviewer || null;
+  }, []);
+
+  const updateInterviewer = useCallback(async (id, payload) => {
+    const res = await apiRequest(`/ats/interviewers/${id}`, {
+      method: 'PATCH',
+      body: payload,
+    });
+    if (res?.interviewer) {
+      setInterviewers((prev) =>
+        prev
+          .map((item) => (item.id === id ? res.interviewer : item))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
+    }
+    return res?.interviewer || null;
+  }, []);
+
+  const deleteInterviewer = useCallback(async (id) => {
+    await apiRequest(`/ats/interviewers/${id}`, { method: 'DELETE' });
+    setInterviewers((prev) => prev.filter((item) => item.id !== id));
+    return true;
+  }, []);
+
+  // Interviews & Feedback
   const scheduleInterview = useCallback(
     (payload) => {
       const app = applications.find((a) => a.id === payload.applicationId);
       if (!app) return null;
 
-      const hadExisting = interviews.some((item) => item.applicationId === app.id);
+      const selectedInterviewer = payload.interviewerId
+        ? interviewers.find((i) => i.id === payload.interviewerId)
+        : null;
+      const interviewerName = (
+        selectedInterviewer?.name ||
+        payload.interviewer ||
+        ''
+      ).trim();
+      const interviewerEmail = (
+        selectedInterviewer?.email ||
+        payload.interviewerEmail ||
+        ''
+      ).trim();
 
-      const newInterview = {
-        id: `int-${Date.now()}`,
+      const tempId = `int-temp-${Date.now()}`;
+      const optimisticInterview = {
+        id: tempId,
         applicationId: app.id,
         candidateId: app.candidateId,
         jobId: app.jobId,
         workspaceId: app.workspaceId,
         round: payload.round,
-        interviewer: payload.interviewer.trim(),
+        interviewerId: selectedInterviewer?.id || payload.interviewerId || null,
+        interviewer: interviewerName,
+        interviewerEmail,
         date: payload.date,
         time: payload.time.trim(),
         meetingLinkOrLocation: payload.meetingLinkOrLocation.trim(),
@@ -951,53 +985,39 @@ export function AtsDataProvider({ children }) {
         feedback: null,
       };
 
-      setInterviews((prev) => {
-        const next = [newInterview, ...prev];
-        setStorageItem(STORAGE_KEYS.INTERVIEWS, next);
-        return next;
-      });
+      setInterviews((prev) => [optimisticInterview, ...prev]);
 
-      updateApplicationInterview(app.id, {
-        date: payload.date,
-        time: payload.time.trim(),
-        panel: payload.interviewer.trim(),
-        notes: `${payload.round} — ${payload.meetingLinkOrLocation.trim()}`,
-      });
-
-      const targetStage =
-        payload.round === 'Second Round' ? 'Second Round' : 'Scheduled for Interview';
-      updateApplicationStage(
-        app.id,
-        targetStage,
-        `${payload.round} scheduled with ${payload.interviewer.trim()} on ${payload.date}`,
-      );
-
-      if (hadExisting) {
-        const cand = candidates.find((c) => c.id === app.candidateId);
-        const job = jobs.find((j) => j.id === app.jobId);
-        logNotification({
-          workspaceId: app.workspaceId,
-          applicationId: app.id,
-          candidateId: app.candidateId,
-          jobId: app.jobId,
-          eventType: NOTIFICATION_EVENTS.INTERVIEW_RESCHEDULED,
-          channel: NOTIFICATION_CHANNELS.EMAIL,
-          deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
-          messagePreview: `${payload.round} scheduled for ${cand?.fullName || 'Candidate'} (${job?.title || 'Role'}) on ${payload.date} at ${payload.time}.`,
+      apiRequest('/ats/interviews', {
+        method: 'POST',
+        body: {
+          ...payload,
+          interviewerId: optimisticInterview.interviewerId,
+          interviewer: interviewerName,
+          interviewerEmail,
+        },
+      })
+        .then((res) => {
+          if (res?.interview) {
+            setInterviews((prev) =>
+              prev.map((i) => (i.id === tempId ? res.interview : i)),
+            );
+          }
+          if (res?.application) {
+            setApplications((prev) =>
+              prev.map((a) => (a.id === res.application.id ? res.application : a)),
+            );
+          }
+          prependActivities(res?.activities);
+          prependNotifications(res?.notifications);
+        })
+        .catch((err) => {
+          console.error('Failed to schedule interview:', err);
+          refreshAtsData();
         });
-      }
 
-      return newInterview;
+      return optimisticInterview;
     },
-    [
-      applications,
-      interviews,
-      candidates,
-      jobs,
-      updateApplicationInterview,
-      updateApplicationStage,
-      logNotification,
-    ],
+    [applications, interviewers, prependActivities, prependNotifications, refreshAtsData],
   );
 
   const submitInterviewFeedback = useCallback(
@@ -1005,8 +1025,8 @@ export function AtsDataProvider({ children }) {
       let targetInterview = null;
       const nowIso = new Date().toISOString();
 
-      setInterviews((prev) => {
-        const next = prev.map((item) => {
+      setInterviews((prev) =>
+        prev.map((item) => {
           if (item.id !== interviewId) return item;
           targetInterview = {
             ...item,
@@ -1023,87 +1043,90 @@ export function AtsDataProvider({ children }) {
             },
           };
           return targetInterview;
-        });
-        setStorageItem(STORAGE_KEYS.INTERVIEWS, next);
-        return next;
-      });
+        }),
+      );
 
-      if (targetInterview) {
-        const nextStage =
-          feedbackPayload.recommendation === 'Rejected' ? 'Rejected' : 'Interviewed';
-        updateApplicationStage(
-          targetInterview.applicationId,
-          nextStage,
-          `${targetInterview.round} feedback: ${feedbackPayload.recommendation}`,
-        );
-      }
+      apiRequest(`/ats/interviews/${interviewId}/feedback`, {
+        method: 'POST',
+        body: feedbackPayload,
+      })
+        .then((res) => {
+          if (res?.interview) {
+            setInterviews((prev) =>
+              prev.map((i) => (i.id === interviewId ? res.interview : i)),
+            );
+          }
+          if (res?.application) {
+            setApplications((prev) =>
+              prev.map((a) => (a.id === res.application.id ? res.application : a)),
+            );
+          }
+          prependActivities(res?.activity);
+          prependNotifications(res?.notification);
+        })
+        .catch((err) => {
+          console.error('Failed to submit interview feedback:', err);
+          refreshAtsData();
+        });
 
       return targetInterview;
     },
-    [updateApplicationStage],
+    [prependActivities, prependNotifications, refreshAtsData],
   );
 
-  // Phase 5: Selection & Approvals
+  // Selection & Approvals
   const saveSelectionDecision = useCallback(
     (applicationId, { decision, decisionNotes }) => {
       const app = applications.find((a) => a.id === applicationId);
       if (!app) return null;
 
       const nowIso = new Date().toISOString();
-      let savedRecord = null;
+      const optimistic = {
+        id: `sel-${Date.now()}`,
+        applicationId,
+        workspaceId: app.workspaceId,
+        decision,
+        decisionNotes: (decisionNotes || '').trim(),
+        decidedBy: user?.fullName || 'HR Leadership',
+        decidedAt: nowIso,
+      };
 
       setSelections((prev) => {
         const exists = prev.some((s) => s.applicationId === applicationId);
-        const next = exists
-          ? prev.map((s) => {
-              if (s.applicationId !== applicationId) return s;
-              savedRecord = {
-                ...s,
-                decision,
-                decisionNotes: (decisionNotes || '').trim(),
-                decidedBy: user?.fullName || 'HR Leadership',
-                decidedAt: nowIso,
-              };
-              return savedRecord;
-            })
-          : [
-              (savedRecord = {
-                id: `sel-${Date.now()}`,
-                applicationId,
-                workspaceId: app.workspaceId,
-                decision,
-                decisionNotes: (decisionNotes || '').trim(),
-                decidedBy: user?.fullName || 'HR Leadership',
-                decidedAt: nowIso,
-              }),
-              ...prev,
-            ];
-        setStorageItem(STORAGE_KEYS.SELECTIONS, next);
-        return next;
+        return exists
+          ? prev.map((s) => (s.applicationId === applicationId ? { ...s, ...optimistic, id: s.id } : s))
+          : [optimistic, ...prev];
       });
 
-      if (decision === SELECTION_DECISIONS.REJECTED) {
-        updateApplicationStage(applicationId, 'Rejected', decisionNotes || 'Rejected in Selection');
-      } else if (decision === SELECTION_DECISIONS.MOVED_TO_OFFER) {
-        updateApplicationStage(
-          applicationId,
-          'Offer Letter',
-          decisionNotes || 'Approved and moved to Offer stage',
-        );
-      } else if (decision === SELECTION_DECISIONS.APPROVED) {
-        appendAtsActivity(
-          app.workspaceId,
-          'Candidate approved in Selection',
-          `${app.applicationCode} approved by ${user?.fullName || 'HR'}`,
-        );
-      }
+      apiRequest(`/ats/selections/${applicationId}`, {
+        method: 'PUT',
+        body: { decision, decisionNotes },
+      })
+        .then((res) => {
+          if (res?.selection) {
+            setSelections((prev) =>
+              prev.map((s) => (s.applicationId === applicationId ? res.selection : s)),
+            );
+          }
+          if (res?.application) {
+            setApplications((prev) =>
+              prev.map((a) => (a.id === res.application.id ? res.application : a)),
+            );
+          }
+          prependActivities(res?.activity);
+          prependNotifications(res?.notification);
+        })
+        .catch((err) => {
+          console.error('Failed to save selection decision:', err);
+          refreshAtsData();
+        });
 
-      return savedRecord;
+      return optimistic;
     },
-    [applications, user, updateApplicationStage, appendAtsActivity],
+    [applications, user, prependActivities, prependNotifications, refreshAtsData],
   );
 
-  // Phase 5: Onboarding
+  // Onboarding
   const ensureOnboardingForApplication = useCallback(
     (applicationId, { offerId = '', joiningDate = '' } = {}) => {
       const existing = onboardings.find((o) => o.applicationId === applicationId);
@@ -1113,8 +1136,9 @@ export function AtsDataProvider({ children }) {
       if (!app) return null;
 
       const nowIso = new Date().toISOString();
-      const newOnboarding = {
-        id: `onb-${Date.now()}`,
+      const tempId = `onb-temp-${Date.now()}`;
+      const optimistic = {
+        id: tempId,
         applicationId: app.id,
         candidateId: app.candidateId,
         jobId: app.jobId,
@@ -1126,56 +1150,51 @@ export function AtsDataProvider({ children }) {
           label,
           status: ONBOARDING_DOC_STATUSES.PENDING,
           fileName: '',
+          fileUrl: '',
           remarks: '',
           updatedAt: nowIso,
         })),
         updatedAt: nowIso,
       };
 
-      setOnboardings((prev) => {
-        const next = [newOnboarding, ...prev];
-        setStorageItem(STORAGE_KEYS.ONBOARDINGS, next);
-        return next;
-      });
+      setOnboardings((prev) => [optimistic, ...prev]);
 
-      const cand = candidates.find((c) => c.id === app.candidateId);
-      const job = jobs.find((j) => j.id === app.jobId);
-      logNotification({
-        workspaceId: app.workspaceId,
-        applicationId: app.id,
-        candidateId: app.candidateId,
-        jobId: app.jobId,
-        eventType: NOTIFICATION_EVENTS.ONBOARDING_STARTED,
-        channel: NOTIFICATION_CHANNELS.WHATSAPP,
-        deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
-        messagePreview: `Onboarding checklist activated for ${cand?.fullName || 'Candidate'} (${job?.title || 'Role'}).`,
-      });
+      apiRequest('/ats/onboardings/ensure', {
+        method: 'POST',
+        body: { applicationId, offerId, joiningDate },
+      })
+        .then((res) => {
+          if (res?.onboarding) {
+            setOnboardings((prev) =>
+              prev.map((o) => (o.id === tempId ? res.onboarding : o)),
+            );
+          }
+          prependActivities(res?.activity);
+          prependNotifications(res?.notification);
+        })
+        .catch((err) => {
+          console.error('Failed to ensure onboarding:', err);
+          refreshAtsData();
+        });
 
-      appendAtsActivity(
-        app.workspaceId,
-        'Onboarding checklist started',
-        `Initialized ${DEFAULT_ONBOARDING_ITEMS.length} onboarding documents for ${app.applicationCode}`,
-      );
-
-      return newOnboarding;
+      return optimistic;
     },
-    [onboardings, applications, candidates, jobs, logNotification, appendAtsActivity],
+    [onboardings, applications, prependActivities, prependNotifications, refreshAtsData],
   );
 
-  // Phase 5: Offers Management
+  // Offers
   const createOffer = useCallback(
     (payload) => {
       const app = applications.find((a) => a.id === payload.applicationId);
       if (!app) return null;
 
       const job = jobs.find((j) => j.id === app.jobId);
-      const cand = candidates.find((c) => c.id === app.candidateId);
       const nowIso = new Date().toISOString();
       const prefix = app.workspaceId === 'external-franchise' ? 'FRN' : 'INT';
-      const offerFileName = (payload.offerFileName || 'Offer_Letter.pdf').trim();
+      const tempId = `off-temp-${Date.now()}`;
 
-      const newOffer = {
-        id: `off-${Date.now()}`,
+      const optimisticOffer = {
+        id: tempId,
         offerCode: `OFR-${prefix}-${200 + offers.length + 1}`,
         applicationId: app.id,
         candidateId: app.candidateId,
@@ -1187,7 +1206,7 @@ export function AtsDataProvider({ children }) {
         joiningDate: payload.joiningDate || '2026-01-15',
         reportingManager: (payload.reportingManager || user?.fullName || 'Ashoka Group HR').trim(),
         status: payload.status || OFFER_STATUSES.GENERATED,
-        offerFileName,
+        offerFileName: (payload.offerFileName || 'Offer_Letter.pdf').trim(),
         offerFileSize: payload.offerFileSize || '',
         offerFileType: payload.offerFileType || '',
         offerFileUrl: payload.offerFileUrl || '',
@@ -1196,49 +1215,40 @@ export function AtsDataProvider({ children }) {
           {
             status: payload.status || OFFER_STATUSES.GENERATED,
             date: nowIso,
-            note: `Offer letter uploaded (${offerFileName}) by ${user?.fullName || 'HR'}`,
+            note: `Offer letter uploaded by ${user?.fullName || 'HR'}`,
           },
         ],
         updatedAt: nowIso,
       };
 
-      setOffers((prev) => {
-        const next = [newOffer, ...prev];
-        setStorageItem(
-          STORAGE_KEYS.OFFERS,
-          next.map(({ offerFileUrl: _omitUrl, ...serializable }) => serializable),
-        );
-        return next;
-      });
+      setOffers((prev) => [optimisticOffer, ...prev]);
 
-      if (newOffer.status === OFFER_STATUSES.SENT || newOffer.status === OFFER_STATUSES.GENERATED) {
-        updateApplicationStage(app.id, 'Offer Letter', `Offer ${newOffer.offerCode} ${newOffer.status}`);
-      } else if (newOffer.status === OFFER_STATUSES.ACCEPTED) {
-        updateApplicationStage(app.id, 'Onboarding', `Offer ${newOffer.offerCode} accepted`);
-        ensureOnboardingForApplication(app.id, {
-          offerId: newOffer.id,
-          joiningDate: newOffer.joiningDate,
+      apiRequest('/ats/offers', { method: 'POST', body: payload })
+        .then((res) => {
+          if (res?.offer) {
+            setOffers((prev) => prev.map((o) => (o.id === tempId ? res.offer : o)));
+          }
+          if (res?.application) {
+            setApplications((prev) =>
+              prev.map((a) => (a.id === res.application.id ? res.application : a)),
+            );
+          }
+          if (res?.onboarding) {
+            setOnboardings((prev) =>
+              prev.some((o) => o.id === res.onboarding.id) ? prev : [res.onboarding, ...prev],
+            );
+          }
+          prependActivities(res?.activities);
+          prependNotifications(res?.notifications);
+        })
+        .catch((err) => {
+          console.error('Failed to create offer:', err);
+          refreshAtsData();
         });
-      }
 
-      appendAtsActivity(
-        app.workspaceId,
-        'Offer letter uploaded',
-        `${newOffer.offerCode} • ${cand?.fullName || 'Candidate'} (${newOffer.offerFileName})`,
-      );
-
-      return newOffer;
+      return optimisticOffer;
     },
-    [
-      applications,
-      jobs,
-      candidates,
-      offers.length,
-      user,
-      updateApplicationStage,
-      ensureOnboardingForApplication,
-      appendAtsActivity,
-    ],
+    [applications, jobs, offers.length, user, prependActivities, prependNotifications, refreshAtsData],
   );
 
   const updateOfferStatus = useCallback(
@@ -1246,8 +1256,8 @@ export function AtsDataProvider({ children }) {
       let targetOffer = null;
       const nowIso = new Date().toISOString();
 
-      setOffers((prev) => {
-        const next = prev.map((off) => {
+      setOffers((prev) =>
+        prev.map((off) => {
           if (off.id !== offerId) return off;
           const note =
             noteText.trim() ||
@@ -1259,86 +1269,88 @@ export function AtsDataProvider({ children }) {
             updatedAt: nowIso,
           };
           return targetOffer;
-        });
-        setStorageItem(
-          STORAGE_KEYS.OFFERS,
-          next.map(({ offerFileUrl: _omitUrl, ...serializable }) => serializable),
-        );
-        return next;
-      });
+        }),
+      );
 
-      if (targetOffer) {
-        if (nextStatus === OFFER_STATUSES.SENT || nextStatus === OFFER_STATUSES.GENERATED) {
-          updateApplicationStage(
-            targetOffer.applicationId,
-            'Offer Letter',
-            `Offer ${targetOffer.offerCode} marked ${nextStatus}`,
-          );
-        } else if (nextStatus === OFFER_STATUSES.ACCEPTED) {
-          const cand = candidates.find((c) => c.id === targetOffer.candidateId);
-          logNotification({
-            workspaceId: targetOffer.workspaceId,
-            applicationId: targetOffer.applicationId,
-            candidateId: targetOffer.candidateId,
-            jobId: targetOffer.jobId,
-            eventType: NOTIFICATION_EVENTS.OFFER_ACCEPTED,
-            channel: NOTIFICATION_CHANNELS.EMAIL,
-            deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
-            messagePreview: `Offer acceptance confirmed for ${cand?.fullName || 'Candidate'} (${targetOffer.offerCode}).`,
-          });
-          updateApplicationStage(
-            targetOffer.applicationId,
-            'Onboarding',
-            `Offer ${targetOffer.offerCode} accepted via manual email confirmation`,
-          );
-          ensureOnboardingForApplication(targetOffer.applicationId, {
-            offerId: targetOffer.id,
-            joiningDate: targetOffer.joiningDate,
-          });
-        } else if (nextStatus === OFFER_STATUSES.DECLINED) {
-          updateApplicationStage(
-            targetOffer.applicationId,
-            'Rejected',
-            `Offer ${targetOffer.offerCode} declined by candidate`,
-          );
-        }
-      }
+      apiRequest(`/ats/offers/${offerId}/status`, {
+        method: 'PATCH',
+        body: { status: nextStatus, noteText },
+      })
+        .then((res) => {
+          if (res?.offer) {
+            setOffers((prev) => prev.map((o) => (o.id === offerId ? res.offer : o)));
+          }
+          if (res?.application) {
+            setApplications((prev) =>
+              prev.map((a) => (a.id === res.application.id ? res.application : a)),
+            );
+          }
+          if (res?.onboarding) {
+            setOnboardings((prev) =>
+              prev.some((o) => o.id === res.onboarding.id) ? prev : [res.onboarding, ...prev],
+            );
+          }
+          prependActivities(res?.activities);
+          prependNotifications(res?.notifications);
+        })
+        .catch((err) => {
+          console.error('Failed to update offer status:', err);
+          refreshAtsData();
+        });
 
       return targetOffer;
     },
-    [user, candidates, logNotification, updateApplicationStage, ensureOnboardingForApplication],
+    [user, prependActivities, prependNotifications, refreshAtsData],
   );
 
-  const uploadOnboardingDoc = useCallback((onboardingId, itemId, fileName) => {
-    const nowIso = new Date().toISOString();
-    setOnboardings((prev) => {
-      const next = prev.map((onb) => {
-        if (onb.id !== onboardingId) return onb;
-        return {
-          ...onb,
-          updatedAt: nowIso,
-          checklist: onb.checklist.map((item) =>
-            item.id === itemId
-              ? {
-                  ...item,
-                  fileName,
-                  status: ONBOARDING_DOC_STATUSES.SUBMITTED,
-                  updatedAt: nowIso,
-                }
-              : item,
-          ),
-        };
-      });
-      setStorageItem(STORAGE_KEYS.ONBOARDINGS, next);
-      return next;
-    });
-  }, []);
+  const uploadOnboardingDoc = useCallback(
+    (onboardingId, itemId, fileName, fileUrl = '') => {
+      const nowIso = new Date().toISOString();
+      setOnboardings((prev) =>
+        prev.map((onb) => {
+          if (onb.id !== onboardingId) return onb;
+          return {
+            ...onb,
+            updatedAt: nowIso,
+            checklist: onb.checklist.map((item) =>
+              item.id === itemId
+                ? {
+                    ...item,
+                    fileName,
+                    fileUrl,
+                    status: ONBOARDING_DOC_STATUSES.SUBMITTED,
+                    updatedAt: nowIso,
+                  }
+                : item,
+            ),
+          };
+        }),
+      );
+
+      apiRequest(`/ats/onboardings/${onboardingId}/items/${itemId}/upload`, {
+        method: 'POST',
+        body: { fileName, fileUrl },
+      })
+        .then((res) => {
+          if (res?.onboarding) {
+            setOnboardings((prev) =>
+              prev.map((o) => (o.id === onboardingId ? res.onboarding : o)),
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to upload onboarding doc:', err);
+          refreshAtsData();
+        });
+    },
+    [refreshAtsData],
+  );
 
   const updateOnboardingDocStatus = useCallback(
     (onboardingId, itemId, { status, remarks }) => {
       const nowIso = new Date().toISOString();
-      setOnboardings((prev) => {
-        const next = prev.map((onb) => {
+      setOnboardings((prev) =>
+        prev.map((onb) => {
           if (onb.id !== onboardingId) return onb;
           return {
             ...onb,
@@ -1354,132 +1366,248 @@ export function AtsDataProvider({ children }) {
                 : item,
             ),
           };
+        }),
+      );
+
+      apiRequest(`/ats/onboardings/${onboardingId}/items/${itemId}/status`, {
+        method: 'PATCH',
+        body: { status, remarks },
+      })
+        .then((res) => {
+          if (res?.onboarding) {
+            setOnboardings((prev) =>
+              prev.map((o) => (o.id === onboardingId ? res.onboarding : o)),
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to update onboarding doc status:', err);
+          refreshAtsData();
         });
-        setStorageItem(STORAGE_KEYS.ONBOARDINGS, next);
-        return next;
-      });
     },
-    [],
+    [refreshAtsData],
   );
 
-  const addOnboardingChecklistItem = useCallback((onboardingId, label) => {
-    const clean = (label || '').trim();
-    if (!clean) return;
-    const nowIso = new Date().toISOString();
+  const addOnboardingChecklistItem = useCallback(
+    (onboardingId, label) => {
+      const clean = (label || '').trim();
+      if (!clean) return;
+      const nowIso = new Date().toISOString();
 
-    setOnboardings((prev) => {
-      const next = prev.map((onb) => {
-        if (onb.id !== onboardingId) return onb;
-        return {
-          ...onb,
-          updatedAt: nowIso,
-          checklist: [
-            ...onb.checklist,
-            {
-              id: `chk-${Date.now()}`,
-              label: clean,
-              status: ONBOARDING_DOC_STATUSES.PENDING,
-              fileName: '',
-              remarks: '',
-              updatedAt: nowIso,
-            },
-          ],
-        };
-      });
-      setStorageItem(STORAGE_KEYS.ONBOARDINGS, next);
-      return next;
-    });
-  }, []);
+      setOnboardings((prev) =>
+        prev.map((onb) => {
+          if (onb.id !== onboardingId) return onb;
+          return {
+            ...onb,
+            updatedAt: nowIso,
+            checklist: [
+              ...onb.checklist,
+              {
+                id: `chk-${Date.now()}`,
+                label: clean,
+                status: ONBOARDING_DOC_STATUSES.PENDING,
+                fileName: '',
+                fileUrl: '',
+                remarks: '',
+                updatedAt: nowIso,
+              },
+            ],
+          };
+        }),
+      );
 
-  const removeOnboardingChecklistItem = useCallback((onboardingId, itemId) => {
-    const nowIso = new Date().toISOString();
-    setOnboardings((prev) => {
-      const next = prev.map((onb) => {
-        if (onb.id !== onboardingId) return onb;
-        return {
-          ...onb,
-          updatedAt: nowIso,
-          checklist: onb.checklist.filter((item) => item.id !== itemId),
-        };
-      });
-      setStorageItem(STORAGE_KEYS.ONBOARDINGS, next);
-      return next;
-    });
-  }, []);
+      apiRequest(`/ats/onboardings/${onboardingId}/items`, {
+        method: 'POST',
+        body: { label: clean },
+      })
+        .then((res) => {
+          if (res?.onboarding) {
+            setOnboardings((prev) =>
+              prev.map((o) => (o.id === onboardingId ? res.onboarding : o)),
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to add onboarding checklist item:', err);
+          refreshAtsData();
+        });
+    },
+    [refreshAtsData],
+  );
 
-  // Phase 6: Notifications, Templates, Brand Config & ATS Settings
+  const removeOnboardingChecklistItem = useCallback(
+    (onboardingId, itemId) => {
+      setOnboardings((prev) =>
+        prev.map((onb) =>
+          onb.id === onboardingId
+            ? { ...onb, checklist: onb.checklist.filter((item) => item.id !== itemId) }
+            : onb,
+        ),
+      );
+
+      apiRequest(`/ats/onboardings/${onboardingId}/items/${itemId}`, {
+        method: 'DELETE',
+      })
+        .then((res) => {
+          if (res?.onboarding) {
+            setOnboardings((prev) =>
+              prev.map((o) => (o.id === onboardingId ? res.onboarding : o)),
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to remove onboarding item:', err);
+          refreshAtsData();
+        });
+    },
+    [refreshAtsData],
+  );
+
+  // Notifications, Templates, Brand Config & Settings
   const sendManualNotification = useCallback(
     ({ applicationId, eventType, channel, messagePreview }) => {
       const app = applications.find((a) => a.id === applicationId);
       if (!app) return null;
 
-      return logNotification({
+      const tempId = `nlog-temp-${Date.now()}`;
+      const optimistic = {
+        id: tempId,
         workspaceId: app.workspaceId,
         applicationId: app.id,
         candidateId: app.candidateId,
         jobId: app.jobId,
-        eventType,
-        channel,
+        eventType: eventType || NOTIFICATION_EVENTS.APPLICATION_RECEIVED,
+        channel: channel || NOTIFICATION_CHANNELS.EMAIL,
         deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
-        messagePreview,
-      });
+        messagePreview: messagePreview || '',
+        unread: true,
+        sentAt: new Date().toISOString(),
+      };
+
+      setNotificationLogs((prev) => [optimistic, ...prev]);
+
+      apiRequest('/ats/notifications/send', {
+        method: 'POST',
+        body: { applicationId, eventType, channel, messagePreview },
+      })
+        .then((res) => {
+          if (res?.notification) {
+            setNotificationLogs((prev) =>
+              prev.map((n) => (n.id === tempId ? res.notification : n)),
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to send notification:', err);
+          refreshAtsData();
+        });
+
+      return optimistic;
     },
-    [applications, logNotification],
+    [applications, refreshAtsData],
   );
 
-  const retryNotification = useCallback((notificationId) => {
-    setNotificationLogs((prev) => {
-      const next = prev.map((log) =>
-        log.id === notificationId
-          ? {
-              ...log,
-              deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
-              sentAt: new Date().toISOString(),
-            }
-          : log,
+  const retryNotification = useCallback(
+    (notificationId) => {
+      setNotificationLogs((prev) =>
+        prev.map((log) =>
+          log.id === notificationId
+            ? {
+                ...log,
+                deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
+                sentAt: new Date().toISOString(),
+              }
+            : log,
+        ),
       );
-      setStorageItem(STORAGE_KEYS.NOTIFICATION_LOGS, next);
-      return next;
-    });
-  }, []);
 
-  const markAllNotificationsRead = useCallback((workspaceId) => {
-    setNotificationLogs((prev) => {
-      const next = prev.map((log) =>
-        !workspaceId || log.workspaceId === workspaceId ? { ...log, unread: false } : log,
+      apiRequest(`/ats/notifications/${notificationId}/retry`, { method: 'POST' }).catch((err) => {
+        console.error('Failed to retry notification:', err);
+        refreshAtsData();
+      });
+    },
+    [refreshAtsData],
+  );
+
+  const markAllNotificationsRead = useCallback(
+    (workspaceId) => {
+      setNotificationLogs((prev) =>
+        prev.map((log) =>
+          !workspaceId || log.workspaceId === workspaceId ? { ...log, unread: false } : log,
+        ),
       );
-      setStorageItem(STORAGE_KEYS.NOTIFICATION_LOGS, next);
-      return next;
-    });
-  }, []);
 
-  const updateNotificationTemplate = useCallback((templateId, payload) => {
-    setNotificationTemplates((prev) => {
-      const next = prev.map((tpl) =>
-        tpl.id === templateId ? { ...tpl, ...payload } : tpl,
+      apiRequest('/ats/notifications/mark-read', {
+        method: 'POST',
+        body: { workspaceId },
+      }).catch((err) => {
+        console.error('Failed to mark notifications read:', err);
+        refreshAtsData();
+      });
+    },
+    [refreshAtsData],
+  );
+
+  const updateNotificationTemplate = useCallback(
+    (templateId, payload) => {
+      setNotificationTemplates((prev) =>
+        prev.map((tpl) => (tpl.id === templateId ? { ...tpl, ...payload } : tpl)),
       );
-      setStorageItem(STORAGE_KEYS.NOTIFICATION_TEMPLATES, next);
-      return next;
-    });
-  }, []);
 
-  const updateAtsSettings = useCallback((partialSettings) => {
-    setAtsSettings((prev) => {
-      const next = { ...prev, ...partialSettings };
-      setStorageItem(STORAGE_KEYS.SETTINGS, next);
-      return next;
-    });
-  }, []);
+      apiRequest(`/ats/notifications/templates/${templateId}`, {
+        method: 'PATCH',
+        body: payload,
+      }).catch((err) => {
+        console.error('Failed to update template:', err);
+        refreshAtsData();
+      });
+    },
+    [refreshAtsData],
+  );
 
-  const updateBrandConfig = useCallback((brandId, payload) => {
-    setBrands((prev) => {
-      const next = prev.map((brand) =>
-        brand.id === brandId ? { ...brand, ...payload } : brand,
+  const updateAtsSettings = useCallback(
+    (partialSettings) => {
+      setAtsSettings((prev) => ({ ...prev, ...partialSettings }));
+
+      apiRequest('/ats/settings', {
+        method: 'PATCH',
+        body: partialSettings,
+      })
+        .then((res) => {
+          if (res?.settings) {
+            setAtsSettings(res.settings);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to update ATS settings:', err);
+          refreshAtsData();
+        });
+    },
+    [refreshAtsData],
+  );
+
+  const updateBrandConfig = useCallback(
+    (brandId, payload) => {
+      setBrands((prev) =>
+        prev.map((brand) => (brand.id === brandId ? { ...brand, ...payload } : brand)),
       );
-      setStorageItem(STORAGE_KEYS.BRANDS, next);
-      return next;
-    });
-  }, []);
+
+      apiRequest(`/ats/brands/${brandId}`, {
+        method: 'PATCH',
+        body: payload,
+      })
+        .then((res) => {
+          if (res?.brand) {
+            setBrands((prev) => prev.map((b) => (b.id === brandId ? res.brand : b)));
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to update brand config:', err);
+          refreshAtsData();
+        });
+    },
+    [refreshAtsData],
+  );
 
   const getEnrichedApplications = useCallback(
     (workspaceId = null) => {
@@ -1529,12 +1657,15 @@ export function AtsDataProvider({ children }) {
       assessments,
       assessmentSubmissions,
       interviews,
+      interviewers,
       selections,
       offers,
       onboardings,
       notificationLogs,
       notificationTemplates,
       atsSettings,
+      loading,
+      refreshAtsData,
       addRequisition,
       updateRequisition,
       updateRequisitionStatus,
@@ -1556,6 +1687,9 @@ export function AtsDataProvider({ children }) {
       evaluateManualAnswer,
       scheduleInterview,
       submitInterviewFeedback,
+      createInterviewer,
+      updateInterviewer,
+      deleteInterviewer,
       saveSelectionDecision,
       createOffer,
       updateOfferStatus,
@@ -1583,12 +1717,15 @@ export function AtsDataProvider({ children }) {
       assessments,
       assessmentSubmissions,
       interviews,
+      interviewers,
       selections,
       offers,
       onboardings,
       notificationLogs,
       notificationTemplates,
       atsSettings,
+      loading,
+      refreshAtsData,
       addRequisition,
       updateRequisition,
       updateRequisitionStatus,
@@ -1610,6 +1747,9 @@ export function AtsDataProvider({ children }) {
       evaluateManualAnswer,
       scheduleInterview,
       submitInterviewFeedback,
+      createInterviewer,
+      updateInterviewer,
+      deleteInterviewer,
       saveSelectionDecision,
       createOffer,
       updateOfferStatus,

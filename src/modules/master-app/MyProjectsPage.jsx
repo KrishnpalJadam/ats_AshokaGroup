@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select } from '../../components';
 import { useAuth } from '../../hooks/useAuth';
 import { useMasterApp } from '../../hooks/useMasterApp';
+import { uploadFileToCloud } from '../../services/api';
 import { PROJECT_STATUSES } from '../../types';
 import { formatDateTime, isSuperAdmin } from '../../utils';
 
@@ -71,18 +72,20 @@ export function MyProjectsPage() {
     setFormError('');
   };
 
-  const handleLogoUpload = (event) => {
+  const handleLogoUpload = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+    setFormError('');
+    try {
+      const cloudRes = await uploadFileToCloud(file, 'projects');
       setFormState((prev) => ({
         ...prev,
-        logoUrl: typeof reader.result === 'string' ? reader.result : '',
+        logoUrl: cloudRes.url,
         logoFileName: file.name,
       }));
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      setFormError(err.message || 'Logo upload to Cloudinary failed.');
+    }
   };
 
   const handleSaveProject = (event) => {

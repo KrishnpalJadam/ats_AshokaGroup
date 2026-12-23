@@ -3,21 +3,24 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Input } from '../../components';
 import { ROUTES } from '../../config/routes';
+import { apiRequest } from '../../services/api';
 import { evaluatePasswordStrength } from '../../utils';
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
-  const targetEmail = searchParams.get('email') || 'krishna.rajput@ashokagroup.com';
+  const targetEmail = searchParams.get('email') || '';
+  const resetToken = searchParams.get('token') || '';
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [completed, setCompleted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const strength = evaluatePasswordStrength(password);
   const passwordsMatch = Boolean(password) && password === confirmPassword;
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
 
@@ -31,7 +34,19 @@ export function ResetPasswordPage() {
       return;
     }
 
-    setCompleted(true);
+    setSubmitting(true);
+    try {
+      await apiRequest('/auth/reset-password', {
+        method: 'POST',
+        body: { token: resetToken, email: targetEmail, newPassword: password },
+        auth: false,
+      });
+      setCompleted(true);
+    } catch (err) {
+      setError(err.message || 'Unable to reset password.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (completed) {
@@ -40,7 +55,7 @@ export function ResetPasswordPage() {
         <div className="auth-card__header">
           <h2 className="auth-card__title">Password updated</h2>
           <p className="auth-card__subtitle">
-            Your mock password for <strong>{targetEmail}</strong> has been reset.
+            Your password for <strong>{targetEmail || 'your account'}</strong> has been reset.
           </p>
         </div>
 
@@ -65,7 +80,7 @@ export function ResetPasswordPage() {
       <div className="auth-card__header">
         <h2 className="auth-card__title">Reset password</h2>
         <p className="auth-card__subtitle">
-          Set a new password for <strong>{targetEmail}</strong>.
+          Set a new password for <strong>{targetEmail || 'your account'}</strong>.
         </p>
       </div>
 
@@ -116,8 +131,8 @@ export function ResetPasswordPage() {
           </div>
         </div>
 
-        <Button type="submit" variant="primary" size="lg" fullWidth>
-          Update Password
+        <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
+          {submitting ? 'Updating...' : 'Update Password'}
         </Button>
       </form>
 

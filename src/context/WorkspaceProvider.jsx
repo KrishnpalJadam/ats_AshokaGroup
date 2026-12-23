@@ -1,27 +1,58 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
-import { MOCK_WORKSPACES } from '../mock';
+import { apiRequest } from '../services/api';
 import { WORKSPACE_IDS } from '../types';
 import { getStorageItem, setStorageItem } from '../utils';
 import { WorkspaceContext } from './contexts';
 
 const WORKSPACE_STORAGE_PREFIX = 'ashoka_ats_active_workspace_';
 
+const FALLBACK_WORKSPACE = {
+  id: WORKSPACE_IDS.ASHOKA_INTERNAL,
+  name: 'Ashoka Internal',
+  displayLabel: 'Ashoka Group (Internal)',
+  shortName: 'Internal',
+  accentColor: '#236B57',
+};
+
 export function WorkspaceProvider({ children }) {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const [allWorkspaces, setAllWorkspaces] = useState([]);
   const [selectionByUser, setSelectionByUser] = useState({});
   const [noticeByUser, setNoticeByUser] = useState({});
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setAllWorkspaces([]);
+      return;
+    }
+
+    let cancelled = false;
+    apiRequest('/workspaces')
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.workspaces)) {
+          setAllWorkspaces(data.workspaces);
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load workspaces:', err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   const accessibleWorkspaces = useMemo(() => {
     if (!user || !Array.isArray(user.workspaceIds)) {
       return [];
     }
-    return MOCK_WORKSPACES.filter((workspace) => user.workspaceIds.includes(workspace.id));
-  }, [user]);
+    return allWorkspaces.filter((workspace) => user.workspaceIds.includes(workspace.id));
+  }, [user, allWorkspaces]);
 
   const activeWorkspace = useMemo(() => {
     if (!user || accessibleWorkspaces.length === 0) {
-      return MOCK_WORKSPACES[0];
+      return allWorkspaces[0] || FALLBACK_WORKSPACE;
     }
 
     const inMemoryId = selectionByUser[user.id];
@@ -31,7 +62,7 @@ export function WorkspaceProvider({ children }) {
     return (
       accessibleWorkspaces.find((ws) => ws.id === candidateId) || accessibleWorkspaces[0]
     );
-  }, [user, accessibleWorkspaces, selectionByUser]);
+  }, [user, accessibleWorkspaces, allWorkspaces, selectionByUser]);
 
   const canSwitchWorkspace = accessibleWorkspaces.length > 1;
   const switchNotice = user ? noticeByUser[user.id] || '' : '';
@@ -66,7 +97,7 @@ export function WorkspaceProvider({ children }) {
 
   const value = useMemo(
     () => ({
-      allWorkspaces: MOCK_WORKSPACES,
+      allWorkspaces,
       accessibleWorkspaces,
       activeWorkspace,
       activeWorkspaceId: activeWorkspace?.id || WORKSPACE_IDS.ASHOKA_INTERNAL,
@@ -76,6 +107,7 @@ export function WorkspaceProvider({ children }) {
       clearSwitchNotice,
     }),
     [
+      allWorkspaces,
       accessibleWorkspaces,
       activeWorkspace,
       canSwitchWorkspace,

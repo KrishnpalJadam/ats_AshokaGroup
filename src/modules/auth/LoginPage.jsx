@@ -1,10 +1,10 @@
 import { AlertCircle, Lock, Mail } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Input } from '../../components';
 import { ROUTES } from '../../config/routes';
 import { useAuth } from '../../hooks/useAuth';
-import { MOCK_USERS } from '../../mock';
+import { apiRequest } from '../../services/api';
 import { isValidEmail } from '../../utils';
 
 export function LoginPage() {
@@ -12,12 +12,30 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState('krishna.rajput@ashokagroup.com');
+  const [email, setEmail] = useState('rahul.sharma@ashokagroup.com');
   const [password, setPassword] = useState('Ashoka@123');
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [demoAccounts, setDemoAccounts] = useState([]);
 
-  const handleSubmit = (event) => {
+  useEffect(() => {
+    let cancelled = false;
+    apiRequest('/auth/demo-accounts', { auth: false })
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.users)) {
+          setDemoAccounts(res.users);
+        }
+      })
+      .catch(() => {
+        // Ignore if backend is offline or empty
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
 
@@ -31,7 +49,10 @@ export function LoginPage() {
       return;
     }
 
-    const result = login({ email, password, rememberMe });
+    setSubmitting(true);
+    const result = await login({ email, password, rememberMe });
+    setSubmitting(false);
+
     if (!result.success) {
       setError(result.error || 'Unable to sign in.');
       return;
@@ -101,45 +122,40 @@ export function LoginPage() {
           </Link>
         </div>
 
-        <Button type="submit" variant="primary" size="lg" fullWidth>
-          Sign In
+        <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
+          {submitting ? 'Signing In...' : 'Sign In'}
         </Button>
       </form>
 
-      <div className="auth-demo-box">
-        <div className="auth-demo-box__title">Quick Demo Accounts (Mock Auth)</div>
-        <div className="auth-demo-grid">
-          {MOCK_USERS.map((demoUser) => {
-            const wsLabel =
-              demoUser.workspaceIds.length > 1
-                ? 'Both Workspaces'
-                : demoUser.workspaceIds[0] === 'ashoka-internal'
-                  ? 'Internal Only'
-                  : 'Franchise Only';
+      {demoAccounts.length > 0 && (
+        <div className="auth-demo-box">
+          <div className="auth-demo-box__title">Quick Demo Accounts</div>
+          <div className="auth-demo-grid">
+            {demoAccounts.map((demoUser) => {
+              const wsLabel =
+                demoUser.workspaceIds?.length > 1
+                  ? 'Both Workspaces'
+                  : demoUser.workspaceIds?.[0] === 'ashoka-internal'
+                    ? 'Internal Only'
+                    : 'Franchise Only';
 
-            return (
-              <button
-                key={demoUser.id}
-                type="button"
-                className="auth-demo-btn"
-                onClick={() => handleQuickFill(demoUser)}
-              >
-                <span className="auth-demo-btn__name">{demoUser.fullName}</span>
-                <span className="auth-demo-btn__meta">
-                  {demoUser.roleLabel} &middot; {wsLabel}
-                </span>
-              </button>
-            );
-          })}
+              return (
+                <button
+                  key={demoUser.id}
+                  type="button"
+                  className="auth-demo-btn"
+                  onClick={() => handleQuickFill(demoUser)}
+                >
+                  <span className="auth-demo-btn__name">{demoUser.fullName}</span>
+                  <span className="auth-demo-btn__meta">
+                    {demoUser.roleLabel} &middot; {wsLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
-
-      {/* <div className="auth-footer">
-        Received a team invite?{' '}
-        <Link to={ROUTES.ACCEPT_INVITATION} className="auth-link">
-          Accept Invitation
-        </Link>
-      </div> */}
+      )}
     </div>
   );
 }
