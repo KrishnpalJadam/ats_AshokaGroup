@@ -3,6 +3,7 @@ import {
   Edit3,
   ExternalLink,
   FolderKanban,
+  Loader2,
   Lock,
   Plus,
   Power,
@@ -11,9 +12,20 @@ import {
   Upload,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Select } from '../../components';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Modal,
+  PageHeader,
+  Pagination,
+  Select,
+} from '../../components';
 import { useAuth } from '../../hooks/useAuth';
 import { useMasterApp } from '../../hooks/useMasterApp';
+import { useToast } from '../../hooks/useToast';
 import { uploadFileToCloud } from '../../services/api';
 import { PROJECT_STATUSES } from '../../types';
 import { canManageUsers, formatDateTime, isSuperAdmin } from '../../utils';
@@ -30,18 +42,22 @@ const INITIAL_PROJECT_FORM = {
 export function MyProjectsPage() {
   const { user } = useAuth();
   const { projects, addProject, updateProject, toggleProjectStatus, deleteProject } = useMasterApp();
+  const toast = useToast();
   const canManageProjects = isSuperAdmin(user) || canManageUsers(user);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
   const [editorMode, setEditorMode] = useState(null); // 'add' | 'edit' | null
   const [editingProject, setEditingProject] = useState(null);
   const [deletingProject, setDeletingProject] = useState(null);
   const [formState, setFormState] = useState(INITIAL_PROJECT_FORM);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [busyProjectId, setBusyProjectId] = useState('');
   const [comingSoonProject, setComingSoonProject] = useState(null);
-  const [notice, setNotice] = useState('');
 
   const isProjectActive = (proj) =>
     String(proj?.status || '').toUpperCase() === PROJECT_STATUSES.ACTIVE;
@@ -61,6 +77,13 @@ export function MyProjectsPage() {
         (proj.url || '').toLowerCase().includes(q)
       );
     });
+
+  const totalPages = Math.max(1, Math.ceil(filteredProjects.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedProjects = filteredProjects.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
+  );
 
   const openAddModal = () => {
     setEditorMode('add');
@@ -87,6 +110,7 @@ export function MyProjectsPage() {
     const file = event.target.files?.[0];
     if (!file) return;
     setFormError('');
+    setUploadingLogo(true);
     try {
       const cloudRes = await uploadFileToCloud(file, 'projects');
       setFormState((prev) => ({
@@ -94,8 +118,13 @@ export function MyProjectsPage() {
         logoUrl: cloudRes.url,
         logoFileName: file.name,
       }));
+      toast.success('Project logo uploaded.');
     } catch (err) {
-      setFormError(err.message || 'Logo upload to Cloudinary failed.');
+      const msg = err.message || 'Logo upload to Cloudinary failed.';
+      setFormError(msg);
+      toast.error(msg);
+    } finally {
+      setUploadingLogo(false);
     }
   };
 
@@ -129,26 +158,31 @@ export function MyProjectsPage() {
     try {
       if (editorMode === 'add') {
         const created = await addProject(payload);
-        setNotice(`Added "${created?.name || payload.name}" to My Projects.`);
+        toast.success(`Added "${created?.name || payload.name}" to My Projects.`);
       } else if (editorMode === 'edit' && editingProject) {
         await updateProject(editingProject.id, payload);
-        setNotice(`Updated "${payload.name}".`);
+        toast.success(`Updated "${payload.name}".`);
       }
       setEditorMode(null);
       setEditingProject(null);
     } catch (err) {
-      setFormError(err?.message || 'Failed to save project. Please try again.');
+      const msg = err?.message || 'Failed to save project. Please try again.';
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
   };
 
   const handleToggleStatus = async (proj) => {
+    setBusyProjectId(proj.id);
     try {
       const updated = await toggleProjectStatus(proj.id);
-      setNotice(`Marked "${proj.name}" as ${updated?.status || 'updated'}.`);
+      toast.success(`Marked "${proj.name}" as ${updated?.status || 'updated'}.`);
     } catch (err) {
-      setNotice(err?.message || 'Failed to update project status.');
+      toast.error(err?.message || 'Failed to update project status.');
+    } finally {
+      setBusyProjectId('');
     }
   };
 
@@ -157,10 +191,10 @@ export function MyProjectsPage() {
     setSaving(true);
     try {
       await deleteProject(deletingProject.id);
-      setNotice(`Deleted "${deletingProject.name}" from My Projects.`);
+      toast.success(`Deleted "${deletingProject.name}" from My Projects.`);
       setDeletingProject(null);
     } catch (err) {
-      setNotice(err?.message || 'Failed to delete project.');
+      toast.error(err?.message || 'Failed to delete project.');
     } finally {
       setSaving(false);
     }
@@ -197,20 +231,6 @@ export function MyProjectsPage() {
         <Badge tone="navy">Quick Navigation Only</Badge>
       </div>
 
-      {notice && (
-        <div className="workspace-notice" role="status">
-          <span>{notice}</span>
-          <button
-            type="button"
-            className="workspace-notice__close"
-            onClick={() => setNotice('')}
-            aria-label="Dismiss notice"
-          >
-            &times;
-          </button>
-        </div>
-      )}
-
       <div className="toolbar">
         <div className="toolbar__left">
           <div className="search-box">
@@ -220,7 +240,10 @@ export function MyProjectsPage() {
               className="search-box__input"
               placeholder="Search projects by name, description, or URL..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
             />
           </div>
 
@@ -230,7 +253,10 @@ export function MyProjectsPage() {
                 key={status}
                 type="button"
                 className={`filter-pill ${statusFilter === status ? 'filter-pill--active' : ''}`}
-                onClick={() => setStatusFilter(status)}
+                onClick={() => {
+                  setStatusFilter(status);
+                  setPage(1);
+                }}
               >
                 {status === 'ALL'
                   ? 'All Projects'
@@ -252,10 +278,12 @@ export function MyProjectsPage() {
           />
         </Card>
       ) : (
-        <div className="software-grid">
-          {filteredProjects.map((proj) => {
-            const isActive = isProjectActive(proj);
-            const hasUrl = Boolean(proj.url && proj.url.trim());
+        <>
+          <div className="software-grid">
+            {paginatedProjects.map((proj) => {
+              const isActive = isProjectActive(proj);
+              const hasUrl = Boolean(proj.url && proj.url.trim());
+              const isBusy = busyProjectId === proj.id;
 
             return (
               <article key={proj.id} className="software-card">
@@ -318,14 +346,16 @@ export function MyProjectsPage() {
                           type="button"
                           className="icon-action-btn"
                           title={isActive ? 'Mark Inactive' : 'Mark Active'}
+                          disabled={isBusy}
                           onClick={() => handleToggleStatus(proj)}
                         >
-                          <Power size={14} />
+                          {isBusy ? <Loader2 size={14} className="btn-spinner" /> : <Power size={14} />}
                         </button>
                         <button
                           type="button"
                           className="icon-action-btn"
                           title="Edit project"
+                          disabled={isBusy}
                           onClick={() => openEditModal(proj)}
                         >
                           <Edit3 size={14} />
@@ -334,6 +364,7 @@ export function MyProjectsPage() {
                           type="button"
                           className="icon-action-btn"
                           title="Delete project"
+                          disabled={isBusy}
                           onClick={() => setDeletingProject(proj)}
                         >
                           <Trash2 size={14} />
@@ -362,7 +393,23 @@ export function MyProjectsPage() {
               </article>
             );
           })}
-        </div>
+          </div>
+
+          <div style={{ marginTop: 14 }}>
+            <Pagination
+              totalItems={filteredProjects.length}
+              currentPage={safePage}
+              pageSize={pageSize}
+              pageSizeOptions={[6, 12, 24]}
+              onPageChange={setPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize);
+                setPage(1);
+              }}
+              itemLabel="projects"
+            />
+          </div>
+        </>
       )}
 
       {/* Add / Edit Project Modal */}
@@ -377,12 +424,14 @@ export function MyProjectsPage() {
             <Button variant="secondary" onClick={() => setEditorMode(null)}>
               Cancel
             </Button>
-            <Button type="submit" form="project-editor-form" variant="primary" disabled={saving}>
-              {saving
-                ? 'Saving...'
-                : editorMode === 'add'
-                  ? 'Add Project'
-                  : 'Save Project'}
+            <Button
+              type="submit"
+              form="project-editor-form"
+              variant="primary"
+              loading={saving}
+              disabled={uploadingLogo}
+            >
+              {editorMode === 'add' ? 'Add Project' : 'Save Project'}
             </Button>
           </>
         }
@@ -505,8 +554,8 @@ export function MyProjectsPage() {
             <Button variant="secondary" onClick={() => setDeletingProject(null)}>
               Cancel
             </Button>
-            <Button variant="danger" disabled={saving} onClick={handleConfirmDelete}>
-              {saving ? 'Deleting...' : 'Delete Project'}
+            <Button variant="danger" loading={saving} onClick={handleConfirmDelete}>
+              Delete Project
             </Button>
           </>
         }

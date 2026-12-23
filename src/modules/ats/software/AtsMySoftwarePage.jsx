@@ -1,7 +1,7 @@
 import { Building2, Clock, ExternalLink, LayoutGrid, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Button, Card, EmptyState, Modal, PageHeader } from '../../../components';
+import { Badge, Button, Card, EmptyState, Modal, PageHeader, Pagination } from '../../../components';
 import { ROUTES } from '../../../config/routes';
 import { useAuth } from '../../../hooks/useAuth';
 import { useMasterApp } from '../../../hooks/useMasterApp';
@@ -12,6 +12,8 @@ export function AtsMySoftwarePage() {
   const { user } = useAuth();
   const { projects } = useMasterApp();
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
   const [comingSoonProject, setComingSoonProject] = useState(null);
 
   const canViewMasterApp = hasPermission(user, PERMISSIONS.MASTER_APP_VIEW);
@@ -27,6 +29,13 @@ export function AtsMySoftwarePage() {
         (proj.url || '').toLowerCase().includes(q)
       );
     });
+
+  const totalPages = Math.max(1, Math.ceil(activeProjects.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedProjects = activeProjects.slice(
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
+  );
 
   const handleOpenProject = (proj) => {
     if (proj.url && proj.url.trim()) {
@@ -71,7 +80,10 @@ export function AtsMySoftwarePage() {
               className="search-box__input"
               placeholder="Search configured projects or portals..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
             />
           </div>
         </div>
@@ -86,8 +98,9 @@ export function AtsMySoftwarePage() {
           />
         </Card>
       ) : (
-        <div className="software-grid">
-          {activeProjects.map((proj) => {
+        <>
+          <div className="software-grid">
+            {paginatedProjects.map((proj) => {
             const hasUrl = Boolean(proj.url && proj.url.trim());
             return (
               <article key={proj.id} className="software-card">
@@ -144,7 +157,23 @@ export function AtsMySoftwarePage() {
               </article>
             );
           })}
-        </div>
+          </div>
+
+          <div style={{ marginTop: 14 }}>
+            <Pagination
+              totalItems={activeProjects.length}
+              currentPage={safePage}
+              pageSize={pageSize}
+              pageSizeOptions={[6, 12, 24]}
+              onPageChange={setPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize);
+                setPage(1);
+              }}
+              itemLabel="projects"
+            />
+          </div>
+        </>
       )}
 
       <Modal

@@ -22,6 +22,7 @@ import {
   Select,
 } from '../../../components';
 import { useAtsData } from '../../../hooks/useAtsData';
+import { useToast } from '../../../hooks/useToast';
 import { useWorkspace } from '../../../hooks/useWorkspace';
 import { apiRequest } from '../../../services/api';
 import { evaluateCandidateScreening } from '../../../utils';
@@ -44,6 +45,7 @@ export function HrScreeningPage({ embedded = false } = {}) {
   const [viewFilter, setViewFilter] = useState('ALL');
   const [selectedAppId, setSelectedAppId] = useState(searchParams.get('app') || '');
   const [actionNotice, setActionNotice] = useState('');
+  const toast = useToast();
   const [previewRecord, setPreviewRecord] = useState(null);
   const [queuePage, setQueuePage] = useState(1);
   const [groqEvaluations, setGroqEvaluations] = useState({});
@@ -91,16 +93,16 @@ export function HrScreeningPage({ embedded = false } = {}) {
 
   const handleShortlist = (app) => {
     updateApplicationStage(app.id, 'Shortlisted', 'Shortlisted by HR after screening review.');
-    setActionNotice(
-      `Shortlisted ${app.candidate?.fullName} for ${app.job?.title} (${app.applicationCode}).`,
-    );
+    const msg = `Shortlisted ${app.candidate?.fullName} for ${app.job?.title} (${app.applicationCode}).`;
+    setActionNotice(msg);
+    toast.success(msg);
   };
 
   const handleReject = (app) => {
     updateApplicationStage(app.id, 'Rejected', 'Rejected by HR during screening.');
-    setActionNotice(
-      `Marked ${app.candidate?.fullName}'s application for ${app.job?.title} as Rejected.`,
-    );
+    const msg = `Marked ${app.candidate?.fullName}'s application for ${app.job?.title} as Rejected.`;
+    setActionNotice(msg);
+    toast.info(msg);
   };
 
   const handleMoveToJob = (app, targetJob) => {
@@ -109,9 +111,9 @@ export function HrScreeningPage({ embedded = false } = {}) {
       targetJob.id,
       `Moved from ${app.job?.title} to ${targetJob.title} via AI Screening recommendation.`,
     );
-    setActionNotice(
-      `Moved ${app.candidate?.fullName}'s application from ${app.job?.title} to ${targetJob.title} and shortlisted.`,
-    );
+    const msg = `Moved ${app.candidate?.fullName}'s application from ${app.job?.title} to ${targetJob.title} and shortlisted.`;
+    setActionNotice(msg);
+    toast.success(msg);
   };
 
   const handleRunGroqAnalysis = async (app) => {
@@ -124,14 +126,15 @@ export function HrScreeningPage({ embedded = false } = {}) {
       });
       if (res?.evaluation) {
         setGroqEvaluations((prev) => ({ ...prev, [app.id]: res.evaluation }));
-        setActionNotice(
-          `Groq AI screening completed for ${app.candidate?.fullName} (${res.evaluation.matchScore}% match).`,
-        );
+        const msg = `Groq AI screening completed for ${app.candidate?.fullName} (${res.evaluation.matchScore}% match).`;
+        setActionNotice(msg);
+        toast.success(msg);
       }
     } catch (err) {
-      setActionNotice(
-        err?.message || 'Groq AI analysis failed. Please check backend connection.',
-      );
+      const msg =
+        err?.message || 'Groq AI analysis failed. Please check backend connection.';
+      setActionNotice(msg);
+      toast.error(msg);
     } finally {
       setAnalyzingId('');
     }
@@ -332,12 +335,10 @@ export function HrScreeningPage({ embedded = false } = {}) {
                         variant="secondary"
                         size="sm"
                         leftIcon={<Sparkles size={13} />}
-                        disabled={analyzingId === activeApp.id}
+                        loading={analyzingId === activeApp.id}
                         onClick={() => handleRunGroqAnalysis(activeApp)}
                       >
-                        {analyzingId === activeApp.id
-                          ? 'Analyzing...'
-                          : 'Run Groq AI Analysis'}
+                        Run Groq AI Analysis
                       </Button>
                       <Badge
                         tone={

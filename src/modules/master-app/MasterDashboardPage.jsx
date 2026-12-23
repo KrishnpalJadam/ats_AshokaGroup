@@ -28,6 +28,7 @@ export function MasterDashboardPage() {
   const { user } = useAuth();
   const { projects, employees, activities } = useMasterApp();
   const [activityPage, setActivityPage] = useState(1);
+  const [projectPage, setProjectPage] = useState(1);
   const [comingSoonProject, setComingSoonProject] = useState(null);
 
   const superAdmin = isSuperAdmin(user);
@@ -43,6 +44,14 @@ export function MasterDashboardPage() {
   const paginatedActivities = activities.slice(
     (safeActivityPage - 1) * ACTIVITY_PAGE_SIZE,
     safeActivityPage * ACTIVITY_PAGE_SIZE,
+  );
+
+  const PROJECT_PAGE_SIZE = 4;
+  const totalProjectPages = Math.max(1, Math.ceil(projects.length / PROJECT_PAGE_SIZE));
+  const safeProjectPage = Math.min(projectPage, totalProjectPages);
+  const paginatedProjects = projects.slice(
+    (safeProjectPage - 1) * PROJECT_PAGE_SIZE,
+    safeProjectPage * PROJECT_PAGE_SIZE,
   );
 
   const handleOpenProject = (proj) => {
@@ -153,7 +162,7 @@ export function MasterDashboardPage() {
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {projects.map((proj) => {
+            {paginatedProjects.map((proj) => {
               const isActive = isProjectActive(proj);
               const hasUrl = Boolean(proj.url && proj.url.trim());
               return (
@@ -234,6 +243,16 @@ export function MasterDashboardPage() {
               );
             })}
           </div>
+
+          <Pagination
+            totalItems={projects.length}
+            currentPage={safeProjectPage}
+            pageSize={PROJECT_PAGE_SIZE}
+            pageSizeOptions={null}
+            onPageChange={setProjectPage}
+            itemLabel="projects"
+            compact
+          />
         </Card>
       </div>
 
