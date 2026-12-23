@@ -23,6 +23,7 @@ import {
 } from '../../../components';
 import { useAtsData } from '../../../hooks/useAtsData';
 import { useWorkspace } from '../../../hooks/useWorkspace';
+import { apiRequest } from '../../../services/api';
 import { evaluateCandidateScreening } from '../../../utils';
 import { ResumePreviewModal } from '../components/ResumePreviewModal';
 
@@ -45,11 +46,15 @@ export function HrScreeningPage({ embedded = false } = {}) {
   const [actionNotice, setActionNotice] = useState('');
   const [previewRecord, setPreviewRecord] = useState(null);
   const [queuePage, setQueuePage] = useState(1);
+  const [groqEvaluations, setGroqEvaluations] = useState({});
+  const [analyzingId, setAnalyzingId] = useState('');
 
   const wsJobs = jobs.filter((j) => j.workspaceId === activeWorkspaceId);
   const wsApplications = getEnrichedApplications(activeWorkspaceId).map((app) => ({
     ...app,
-    evaluation: evaluateCandidateScreening(app.candidate, app.job, wsJobs),
+    evaluation:
+      groqEvaluations[app.id] ||
+      evaluateCandidateScreening(app.candidate, app.job, wsJobs),
   }));
 
   const filteredApps = wsApplications
@@ -109,6 +114,29 @@ export function HrScreeningPage({ embedded = false } = {}) {
     );
   };
 
+  const handleRunGroqAnalysis = async (app) => {
+    if (!app) return;
+    setAnalyzingId(app.id);
+    setActionNotice('');
+    try {
+      const res = await apiRequest(`/ats/ai/screen/${app.id}`, {
+        method: 'POST',
+      });
+      if (res?.evaluation) {
+        setGroqEvaluations((prev) => ({ ...prev, [app.id]: res.evaluation }));
+        setActionNotice(
+          `Groq AI screening completed for ${app.candidate?.fullName} (${res.evaluation.matchScore}% match).`,
+        );
+      }
+    } catch (err) {
+      setActionNotice(
+        err?.message || 'Groq AI analysis failed. Please check backend connection.',
+      );
+    } finally {
+      setAnalyzingId('');
+    }
+  };
+
   return (
     <div>
       {!embedded && (
@@ -122,9 +150,9 @@ export function HrScreeningPage({ embedded = false } = {}) {
       <div className="master-notice-banner">
         <span>
           <Sparkles size={14} style={{ verticalAlign: 'middle', marginRight: 6, color: 'var(--color-green)' }} />
-          <strong>AI Screening Recommendation Only:</strong> Match scores and alternative job
-          suggestions are simulated mock recommendations. Ashoka Group HR makes all final hiring
-          decisions.
+          <strong>Groq AI Screening Assistant:</strong> Click &ldquo;Run Groq AI Analysis&rdquo; on
+          any candidate for live AI match scoring, skill gap analysis, and tailored interview
+          questions. Ashoka Group HR makes all final hiring decisions.
         </span>
         <Badge tone="navy">{wsApplications.length} workspace applications</Badge>
       </div>
@@ -286,18 +314,43 @@ export function HrScreeningPage({ embedded = false } = {}) {
                   >
                     <strong style={{ fontSize: 13.5 }}>
                       Match Score: {activeApp.evaluation.matchScore}%
+                      {activeApp.evaluation.poweredBy && (
+                        <span
+                          style={{
+                            marginLeft: 8,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            color: 'var(--color-green)',
+                          }}
+                        >
+                          ({activeApp.evaluation.poweredBy})
+                        </span>
+                      )}
                     </strong>
-                    <Badge
-                      tone={
-                        activeApp.evaluation.isRoleMismatch
-                          ? 'danger'
-                          : activeApp.evaluation.matchScore >= 75
-                            ? 'mint'
-                            : 'warning'
-                      }
-                    >
-                      {activeApp.evaluation.recommendationLabel}
-                    </Badge>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<Sparkles size={13} />}
+                        disabled={analyzingId === activeApp.id}
+                        onClick={() => handleRunGroqAnalysis(activeApp)}
+                      >
+                        {analyzingId === activeApp.id
+                          ? 'Analyzing...'
+                          : 'Run Groq AI Analysis'}
+                      </Button>
+                      <Badge
+                        tone={
+                          activeApp.evaluation.isRoleMismatch
+                            ? 'danger'
+                            : activeApp.evaluation.matchScore >= 75
+                              ? 'mint'
+                              : 'warning'
+                        }
+                      >
+                        {activeApp.evaluation.recommendationLabel}
+                      </Badge>
+                    </div>
                   </div>
                   <div className="score-meter">
                     <div
@@ -313,6 +366,52 @@ export function HrScreeningPage({ embedded = false } = {}) {
                     />
                   </div>
                 </div>
+
+                {/* Groq AI Summary & Suggested Interview Questions */}
+                {activeApp.evaluation.aiSummary && (
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: 8,
+                      background: 'var(--bg-subtle, #F8FAFC)',
+                      border: '1px solid var(--border-subtle, #E2E8F0)',
+                      fontSize: 13,
+                      lineHeight: 1.55,
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: 12,
+                        color: 'var(--color-green)',
+                        marginBottom: 4,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <Sparkles size={13} />
+                      <span>Groq AI Summary</span>
+                    </div>
+                    <p style={{ margin: 0 }}>{activeApp.evaluation.aiSummary}</p>
+                    {Array.isArray(activeApp.evaluation.suggestedInterviewQuestions) &&
+                      activeApp.evaluation.suggestedInterviewQuestions.length > 0 && (
+                        <div style={{ marginTop: 10 }}>
+                          <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>
+                            Suggested Interview Questions:
+                          </div>
+                          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5 }}>
+                            {activeApp.evaluation.suggestedInterviewQuestions.map((q, idx) => (
+                              <li key={idx} style={{ marginBottom: 2 }}>
+                                {q}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                  </div>
+                )}
 
                 {/* Role Mismatch Warning */}
                 {activeApp.evaluation.isRoleMismatch && (
