@@ -5,7 +5,6 @@ import {
   ExternalLink,
   FolderKanban,
   History,
-  UserCheck,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -14,7 +13,7 @@ import { Badge, Button, Card, Modal, PageHeader, Pagination, StatCard } from '..
 import { ROUTES } from '../../config/routes';
 import { useAuth } from '../../hooks/useAuth';
 import { useMasterApp } from '../../hooks/useMasterApp';
-import { ACTIVITY_CATEGORIES, PROJECT_STATUSES, USER_STATUSES } from '../../types';
+import { ACTIVITY_CATEGORIES, PROJECT_STATUSES } from '../../types';
 import { canManageUsers, formatDateTime, isSuperAdmin } from '../../utils';
 
 const CATEGORY_TONES = {
@@ -34,9 +33,6 @@ export function MasterDashboardPage() {
   const superAdmin = isSuperAdmin(user);
   const userManager = canManageUsers(user);
 
-  const activeUsersCount = employees.filter(
-    (emp) => emp.status === USER_STATUSES.ACTIVE,
-  ).length;
   const activeProjects = projects.filter((proj) => proj.status === PROJECT_STATUSES.ACTIVE);
 
   const ACTIVITY_PAGE_SIZE = 5;
@@ -90,12 +86,6 @@ export function MasterDashboardPage() {
           value={String(employees.length)}
           icon={<Users size={20} />}
           tone="info"
-        />
-        <StatCard
-          label="Active Users"
-          value={String(activeUsersCount)}
-          icon={<UserCheck size={20} />}
-          tone="mint"
         />
         <StatCard
           label="Total Projects"
