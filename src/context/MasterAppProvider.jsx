@@ -75,151 +75,56 @@ export function MasterAppProvider({ children }) {
   }, [isAuthenticated, refreshMasterData]);
 
   // Central Project Management (My Projects)
-  const addProject = useCallback(
-    (payload) => {
-      const cleanName = (payload.name || '').trim();
-      const initials = getInitials(cleanName || 'AG');
-      const tempId = `proj-temp-${Date.now()}`;
-      const optimisticProject = {
-        id: tempId,
-        name: cleanName,
-        description: (payload.description || '').trim(),
-        url: (payload.url || '').trim(),
-        logoUrl: payload.logoUrl || '',
-        logoText: (payload.logoText || initials).trim().slice(0, 3).toUpperCase(),
-        logoBg: payload.logoBg || AVATAR_COLORS[projects.length % AVATAR_COLORS.length],
-        status: payload.status || PROJECT_STATUSES.ACTIVE,
-        updatedAt: new Date().toISOString(),
-        updatedBy: user?.fullName || 'Super Admin',
-      };
+  const addProject = useCallback(async (payload) => {
+    const res = await apiRequest('/master/projects', { method: 'POST', body: payload });
+    if (res?.project) {
+      setProjects((prev) => [res.project, ...prev]);
+    }
+    if (res?.activity) {
+      setActivities((prev) => [res.activity, ...prev]);
+    }
+    return res?.project || null;
+  }, []);
 
-      setProjects((prev) => [optimisticProject, ...prev]);
-
-      apiRequest('/master/projects', { method: 'POST', body: payload })
-        .then((res) => {
-          if (res?.project) {
-            setProjects((prev) =>
-              prev.map((item) => (item.id === tempId ? res.project : item)),
-            );
-          }
-          if (res?.activity) {
-            setActivities((prev) => [res.activity, ...prev]);
-          }
-        })
-        .catch((err) => {
-          console.error('Failed to add project:', err);
-          refreshMasterData();
-        });
-
-      return optimisticProject;
-    },
-    [projects.length, user, refreshMasterData],
-  );
-
-  const updateProject = useCallback(
-    (projectId, payload) => {
-      let updatedProject = null;
+  const updateProject = useCallback(async (projectId, payload) => {
+    const res = await apiRequest(`/master/projects/${projectId}`, {
+      method: 'PATCH',
+      body: payload,
+    });
+    if (res?.project) {
       setProjects((prev) =>
-        prev.map((proj) => {
-          if (proj.id !== projectId) return proj;
-          const nextName = payload.name !== undefined ? payload.name.trim() : proj.name;
-          updatedProject = {
-            ...proj,
-            name: nextName,
-            description:
-              payload.description !== undefined ? payload.description.trim() : proj.description,
-            url: payload.url !== undefined ? payload.url.trim() : proj.url,
-            logoUrl: payload.logoUrl !== undefined ? payload.logoUrl : proj.logoUrl,
-            logoText:
-              payload.logoText !== undefined
-                ? payload.logoText.trim().slice(0, 3).toUpperCase() || getInitials(nextName)
-                : proj.logoText,
-            status: payload.status || proj.status,
-            updatedAt: new Date().toISOString(),
-            updatedBy: user?.fullName || 'Super Admin',
-          };
-          return updatedProject;
-        }),
+        prev.map((item) => (item.id === projectId ? res.project : item)),
       );
+    }
+    if (res?.activity) {
+      setActivities((prev) => [res.activity, ...prev]);
+    }
+    return res?.project || null;
+  }, []);
 
-      apiRequest(`/master/projects/${projectId}`, { method: 'PATCH', body: payload })
-        .then((res) => {
-          if (res?.project) {
-            setProjects((prev) =>
-              prev.map((item) => (item.id === projectId ? res.project : item)),
-            );
-          }
-          if (res?.activity) {
-            setActivities((prev) => [res.activity, ...prev]);
-          }
-        })
-        .catch((err) => {
-          console.error('Failed to update project:', err);
-          refreshMasterData();
-        });
-
-      return updatedProject;
-    },
-    [user, refreshMasterData],
-  );
-
-  const toggleProjectStatus = useCallback(
-    (projectId) => {
+  const toggleProjectStatus = useCallback(async (projectId) => {
+    const res = await apiRequest(`/master/projects/${projectId}/toggle-status`, {
+      method: 'POST',
+    });
+    if (res?.project) {
       setProjects((prev) =>
-        prev.map((proj) =>
-          proj.id === projectId
-            ? {
-                ...proj,
-                status:
-                  proj.status === PROJECT_STATUSES.ACTIVE
-                    ? PROJECT_STATUSES.INACTIVE
-                    : PROJECT_STATUSES.ACTIVE,
-                updatedAt: new Date().toISOString(),
-                updatedBy: user?.fullName || 'Super Admin',
-              }
-            : proj,
-        ),
+        prev.map((item) => (item.id === projectId ? res.project : item)),
       );
+    }
+    if (res?.activity) {
+      setActivities((prev) => [res.activity, ...prev]);
+    }
+    return res?.project || null;
+  }, []);
 
-      apiRequest(`/master/projects/${projectId}/toggle-status`, { method: 'POST' })
-        .then((res) => {
-          if (res?.project) {
-            setProjects((prev) =>
-              prev.map((item) => (item.id === projectId ? res.project : item)),
-            );
-          }
-          if (res?.activity) {
-            setActivities((prev) => [res.activity, ...prev]);
-          }
-        })
-        .catch((err) => {
-          console.error('Failed to toggle project status:', err);
-          refreshMasterData();
-        });
-    },
-    [user, refreshMasterData],
-  );
-
-  const deleteProject = useCallback(
-    (projectId) => {
-      if (!isSuperAdmin(user)) return false;
-      setProjects((prev) => prev.filter((proj) => proj.id !== projectId));
-
-      apiRequest(`/master/projects/${projectId}`, { method: 'DELETE' })
-        .then((res) => {
-          if (res?.activity) {
-            setActivities((prev) => [res.activity, ...prev]);
-          }
-        })
-        .catch((err) => {
-          console.error('Failed to delete project:', err);
-          refreshMasterData();
-        });
-
-      return true;
-    },
-    [user, refreshMasterData],
-  );
+  const deleteProject = useCallback(async (projectId) => {
+    const res = await apiRequest(`/master/projects/${projectId}`, { method: 'DELETE' });
+    setProjects((prev) => prev.filter((proj) => proj.id !== projectId));
+    if (res?.activity) {
+      setActivities((prev) => [res.activity, ...prev]);
+    }
+    return true;
+  }, []);
 
   // Software Modules
   const addSoftwareModule = useCallback(

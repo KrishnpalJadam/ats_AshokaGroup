@@ -33,7 +33,9 @@ export function MasterDashboardPage() {
   const superAdmin = isSuperAdmin(user);
   const userManager = canManageUsers(user);
 
-  const activeProjects = projects.filter((proj) => proj.status === PROJECT_STATUSES.ACTIVE);
+  const isProjectActive = (proj) =>
+    String(proj?.status || '').toUpperCase() === PROJECT_STATUSES.ACTIVE;
+  const activeProjects = projects.filter(isProjectActive);
 
   const ACTIVITY_PAGE_SIZE = 5;
   const totalActivityPages = Math.max(1, Math.ceil(activities.length / ACTIVITY_PAGE_SIZE));
@@ -44,7 +46,7 @@ export function MasterDashboardPage() {
   );
 
   const handleOpenProject = (proj) => {
-    if (proj.status === PROJECT_STATUSES.ACTIVE && proj.url && proj.url.trim()) {
+    if (isProjectActive(proj) && proj.url && proj.url.trim()) {
       window.open(proj.url.trim(), '_blank', 'noopener,noreferrer');
       return;
     }
@@ -152,7 +154,7 @@ export function MasterDashboardPage() {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {projects.map((proj) => {
-              const isActive = proj.status === PROJECT_STATUSES.ACTIVE;
+              const isActive = isProjectActive(proj);
               const hasUrl = Boolean(proj.url && proj.url.trim());
               return (
                 <div

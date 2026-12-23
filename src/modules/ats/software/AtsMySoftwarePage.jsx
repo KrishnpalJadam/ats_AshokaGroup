@@ -17,7 +17,7 @@ export function AtsMySoftwarePage() {
   const canViewMasterApp = hasPermission(user, PERMISSIONS.MASTER_APP_VIEW);
 
   const activeProjects = projects
-    .filter((proj) => proj.status === PROJECT_STATUSES.ACTIVE)
+    .filter((proj) => String(proj.status || '').toUpperCase() === PROJECT_STATUSES.ACTIVE)
     .filter((proj) => {
       const q = search.trim().toLowerCase();
       if (!q) return true;

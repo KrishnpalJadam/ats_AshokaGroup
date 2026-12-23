@@ -5,7 +5,9 @@ import {
   FolderKanban,
   Lock,
   Plus,
+  Power,
   Search,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -14,7 +16,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useMasterApp } from '../../hooks/useMasterApp';
 import { uploadFileToCloud } from '../../services/api';
 import { PROJECT_STATUSES } from '../../types';
-import { formatDateTime, isSuperAdmin } from '../../utils';
+import { canManageUsers, formatDateTime, isSuperAdmin } from '../../utils';
 
 const INITIAL_PROJECT_FORM = {
   name: '',
@@ -27,20 +29,29 @@ const INITIAL_PROJECT_FORM = {
 
 export function MyProjectsPage() {
   const { user } = useAuth();
-  const { projects, addProject, updateProject } = useMasterApp();
-  const superAdmin = isSuperAdmin(user);
+  const { projects, addProject, updateProject, toggleProjectStatus, deleteProject } = useMasterApp();
+  const canManageProjects = isSuperAdmin(user) || canManageUsers(user);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [editorMode, setEditorMode] = useState(null); // 'add' | 'edit' | null
   const [editingProject, setEditingProject] = useState(null);
+  const [deletingProject, setDeletingProject] = useState(null);
   const [formState, setFormState] = useState(INITIAL_PROJECT_FORM);
   const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [comingSoonProject, setComingSoonProject] = useState(null);
   const [notice, setNotice] = useState('');
 
+  const isProjectActive = (proj) =>
+    String(proj?.status || '').toUpperCase() === PROJECT_STATUSES.ACTIVE;
+
   const filteredProjects = projects
-    .filter((proj) => statusFilter === 'ALL' || proj.status === statusFilter)
+    .filter(
+      (proj) =>
+        statusFilter === 'ALL' ||
+        String(proj.status || '').toUpperCase() === statusFilter,
+    )
     .filter((proj) => {
       const q = search.trim().toLowerCase();
       if (!q) return true;
@@ -67,7 +78,7 @@ export function MyProjectsPage() {
       logoFileName: proj.logoUrl ? 'Current logo uploaded' : '',
       description: proj.description || '',
       url: proj.url || '',
-      status: proj.status || PROJECT_STATUSES.ACTIVE,
+      status: isProjectActive(proj) ? PROJECT_STATUSES.ACTIVE : PROJECT_STATUSES.INACTIVE,
     });
     setFormError('');
   };
@@ -88,7 +99,7 @@ export function MyProjectsPage() {
     }
   };
 
-  const handleSaveProject = (event) => {
+  const handleSaveProject = async (event) => {
     event.preventDefault();
     setFormError('');
 
@@ -102,26 +113,61 @@ export function MyProjectsPage() {
       return;
     }
 
-    const cleanUrl = formState.url.trim();
-    if (cleanUrl && !cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
-      setFormError('Project URL must start with https:// or http:// (or leave blank).');
-      return;
+    let cleanUrl = formState.url.trim();
+    if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
+      cleanUrl = `https://${cleanUrl}`;
     }
 
-    if (editorMode === 'add') {
-      const created = addProject(formState);
-      setNotice(`Added "${created.name}" to My Projects.`);
-    } else if (editorMode === 'edit' && editingProject) {
-      updateProject(editingProject.id, formState);
-      setNotice(`Updated "${formState.name.trim()}".`);
-    }
+    const payload = {
+      ...formState,
+      name: formState.name.trim(),
+      description: formState.description.trim(),
+      url: cleanUrl,
+    };
 
-    setEditorMode(null);
-    setEditingProject(null);
+    setSaving(true);
+    try {
+      if (editorMode === 'add') {
+        const created = await addProject(payload);
+        setNotice(`Added "${created?.name || payload.name}" to My Projects.`);
+      } else if (editorMode === 'edit' && editingProject) {
+        await updateProject(editingProject.id, payload);
+        setNotice(`Updated "${payload.name}".`);
+      }
+      setEditorMode(null);
+      setEditingProject(null);
+    } catch (err) {
+      setFormError(err?.message || 'Failed to save project. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleStatus = async (proj) => {
+    try {
+      const updated = await toggleProjectStatus(proj.id);
+      setNotice(`Marked "${proj.name}" as ${updated?.status || 'updated'}.`);
+    } catch (err) {
+      setNotice(err?.message || 'Failed to update project status.');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingProject) return;
+    setSaving(true);
+    try {
+      await deleteProject(deletingProject.id);
+      setNotice(`Deleted "${deletingProject.name}" from My Projects.`);
+      setDeletingProject(null);
+    } catch (err) {
+      setNotice(err?.message || 'Failed to delete project.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleOpenProject = (proj) => {
-    if (proj.status === PROJECT_STATUSES.ACTIVE && proj.url && proj.url.trim()) {
+    if (isProjectActive(proj) && proj.url && proj.url.trim()) {
       window.open(proj.url.trim(), '_blank', 'noopener,noreferrer');
       return;
     }
@@ -135,7 +181,7 @@ export function MyProjectsPage() {
         subtitle="Central Ashoka Group project directory for direct navigation and management."
         badge={<Badge tone="mint">{projects.length} projects</Badge>}
         actions={
-          superAdmin && (
+          canManageProjects && (
             <Button variant="primary" leftIcon={<Plus size={16} />} onClick={openAddModal}>
               Add New Project
             </Button>
@@ -208,7 +254,7 @@ export function MyProjectsPage() {
       ) : (
         <div className="software-grid">
           {filteredProjects.map((proj) => {
-            const isActive = proj.status === PROJECT_STATUSES.ACTIVE;
+            const isActive = isProjectActive(proj);
             const hasUrl = Boolean(proj.url && proj.url.trim());
 
             return (
@@ -265,16 +311,34 @@ export function MyProjectsPage() {
                     Updated {formatDateTime(proj.updatedAt)}
                   </span>
 
-                  <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                    {superAdmin && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={<Edit3 size={13} />}
-                        onClick={() => openEditModal(proj)}
-                      >
-                        Edit Project
-                      </Button>
+                  <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
+                    {canManageProjects && (
+                      <>
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          title={isActive ? 'Mark Inactive' : 'Mark Active'}
+                          onClick={() => handleToggleStatus(proj)}
+                        >
+                          <Power size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          title="Edit project"
+                          onClick={() => openEditModal(proj)}
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          title="Delete project"
+                          onClick={() => setDeletingProject(proj)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </>
                     )}
                     <Button
                       variant={isActive && hasUrl ? 'primary' : 'secondary'}
@@ -291,7 +355,7 @@ export function MyProjectsPage() {
                         )
                       }
                     >
-                      Open Project
+                      Open Site
                     </Button>
                   </div>
                 </div>
@@ -313,8 +377,12 @@ export function MyProjectsPage() {
             <Button variant="secondary" onClick={() => setEditorMode(null)}>
               Cancel
             </Button>
-            <Button type="submit" form="project-editor-form" variant="primary">
-              {editorMode === 'add' ? 'Add Project' : 'Save Project'}
+            <Button type="submit" form="project-editor-form" variant="primary" disabled={saving}>
+              {saving
+                ? 'Saving...'
+                : editorMode === 'add'
+                  ? 'Add Project'
+                  : 'Save Project'}
             </Button>
           </>
         }
@@ -406,11 +474,11 @@ export function MyProjectsPage() {
 
           <Input
             label="Project URL"
-            type="url"
+            type="text"
             value={formState.url}
             onChange={(e) => setFormState((prev) => ({ ...prev, url: e.target.value }))}
-            placeholder="https://example.ashokagroup.com"
-            helperText="Leave empty if the project URL is not live yet."
+            placeholder="https://www.teamaxcafe.in"
+            helperText="Enter full URL (https:// is added automatically if omitted)."
           />
 
           <Select
@@ -424,6 +492,29 @@ export function MyProjectsPage() {
             ]}
           />
         </form>
+      </Modal>
+
+      {/* Delete Project Confirmation Modal */}
+      <Modal
+        open={Boolean(deletingProject)}
+        onClose={() => setDeletingProject(null)}
+        title={`Delete Project — ${deletingProject?.name || ''}`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeletingProject(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" disabled={saving} onClick={handleConfirmDelete}>
+              {saving ? 'Deleting...' : 'Delete Project'}
+            </Button>
+          </>
+        }
+      >
+        <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+          Are you sure you want to permanently remove <strong>{deletingProject?.name}</strong> from
+          My Projects?
+        </p>
       </Modal>
 
       {/* URL Not Available Modal */}
