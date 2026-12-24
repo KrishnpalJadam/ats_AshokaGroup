@@ -327,12 +327,6 @@ export function KnowledgeBaseChatbot() {
                     className={`kb-msg ${msg.sender === 'user' ? 'kb-msg--user' : 'kb-msg--bot'}`}
                   >
                     <div style={{ whiteSpace: 'pre-wrap' }}>{renderFormattedText(msg.text)}</div>
-                    {msg.sender === 'bot' && msg.sourcePdf && (
-                      <div className="kb-msg__source">
-                        <Sparkles size={11} />
-                        <span>{msg.sourcePdf}</span>
-                      </div>
-                    )}
                   </div>
                 ))}
                 {thinking && (
