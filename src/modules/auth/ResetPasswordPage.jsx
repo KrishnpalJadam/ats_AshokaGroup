@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Input } from '../../components';
 import { ROUTES } from '../../config/routes';
+import { useToast } from '../../hooks/useToast';
 import { apiRequest } from '../../services/api';
 import { evaluatePasswordStrength } from '../../utils';
 
 export function ResetPasswordPage() {
+  const toast = useToast();
   const [searchParams] = useSearchParams();
   const targetEmail = searchParams.get('email') || '';
   const resetToken = searchParams.get('token') || '';
@@ -42,8 +44,11 @@ export function ResetPasswordPage() {
         auth: false,
       });
       setCompleted(true);
+      toast.success('Password updated successfully! You can sign in now.');
     } catch (err) {
-      setError(err.message || 'Unable to reset password.');
+      const msg = err.message || 'Unable to reset password.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -131,8 +136,8 @@ export function ResetPasswordPage() {
           </div>
         </div>
 
-        <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
-          {submitting ? 'Updating...' : 'Update Password'}
+        <Button type="submit" variant="primary" size="lg" fullWidth loading={submitting}>
+          Update Password
         </Button>
       </form>
 

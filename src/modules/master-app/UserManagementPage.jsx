@@ -263,14 +263,7 @@ export function UserManagementPage() {
 
     const emailClean = formState.email.trim().toLowerCase();
     if (!isValidEmail(emailClean)) {
-      setFormError('Please enter a valid Ashoka Group email address.');
-      return;
-    }
-
-    if (!emailClean.endsWith('@ashokagroup.com')) {
-      setFormError(
-        'Only Ashoka Group employees (@ashokagroup.com) can be added. External franchise owners do not get separate logins.',
-      );
+      setFormError('Please enter a valid email address.');
       return;
     }
 
@@ -278,7 +271,7 @@ export function UserManagementPage() {
       (emp) => emp.email.toLowerCase() === emailClean && emp.id !== editingEmployee?.id,
     );
     if (duplicate) {
-      setFormError('An employee with this Ashoka Group email already exists.');
+      setFormError('An employee with this email already exists.');
       return;
     }
 
@@ -668,8 +661,8 @@ export function UserManagementPage() {
               required
               value={formState.email}
               onChange={(e) => setFormState((prev) => ({ ...prev, email: e.target.value }))}
-              placeholder="name@ashokagroup.com"
-              helperText="Ashoka Group employee email (@ashokagroup.com)."
+              placeholder="name@company.com"
+              helperText="Valid work or personal email address for ATS login."
             />
           </div>
 

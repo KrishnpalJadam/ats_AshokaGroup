@@ -27,6 +27,7 @@ import {
   StatCard,
 } from '../../../components';
 import { useAtsData } from '../../../hooks/useAtsData';
+import { useToast } from '../../../hooks/useToast';
 import { useWorkspace } from '../../../hooks/useWorkspace';
 import {
   NOTIFICATION_CHANNELS,
@@ -59,6 +60,9 @@ export function NotificationsPage() {
   const [channelFilter, setChannelFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [notice, setNotice] = useState('');
+  const toast = useToast();
+  const [sendingNotif, setSendingNotif] = useState(false);
+  const [retryingId, setRetryingId] = useState('');
   const [historyPage, setHistoryPage] = useState(1);
   const [historyPageSize, setHistoryPageSize] = useState(5);
 
@@ -130,12 +134,45 @@ export function NotificationsPage() {
     setSendOpen(true);
   };
 
-  const handleSendSubmit = (event) => {
+  const handleSendSubmit = async (event) => {
     event.preventDefault();
-    if (!sendForm.applicationId || !sendForm.messagePreview.trim()) return;
-    sendManualNotification(sendForm);
-    setSendOpen(false);
-    setNotice(`Logged mock ${sendForm.channel} notification (${sendForm.eventType}).`);
+    if (!sendForm.applicationId || !sendForm.messagePreview.trim() || sendingNotif) return;
+    setSendingNotif(true);
+    try {
+      const created = await sendManualNotification(sendForm);
+      setSendOpen(false);
+      if (created?.deliveryStatus === NOTIFICATION_DELIVERY_STATUSES.FAILED) {
+        const msg = `${sendForm.channel} notification logged but delivery failed. Check SMTP/email configuration on the server.`;
+        setNotice(msg);
+        toast.error(msg);
+      } else {
+        const msg = `${sendForm.channel} notification sent (${sendForm.eventType}).`;
+        setNotice(msg);
+        toast.success(msg);
+      }
+    } catch (err) {
+      const msg = err?.message || 'Failed to send notification.';
+      setNotice(msg);
+      toast.error(msg);
+    } finally {
+      setSendingNotif(false);
+    }
+  };
+
+  const handleRetryNotification = async (logId) => {
+    setRetryingId(logId);
+    try {
+      const updated = await retryNotification(logId);
+      if (updated?.deliveryStatus === NOTIFICATION_DELIVERY_STATUSES.FAILED) {
+        toast.error('Retry failed — email server could not deliver this message.');
+      } else {
+        toast.success('Notification retried and sent.');
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Failed to retry notification.');
+    } finally {
+      setRetryingId('');
+    }
   };
 
   const openEditTemplate = (tpl) => {
@@ -234,12 +271,13 @@ export function NotificationsPage() {
               type="button"
               className="icon-action-btn"
               title="Retry delivery"
-              onClick={() => {
-                retryNotification(row.id);
-                setNotice(`Retried ${row.channel} notification for ${row.candidate?.fullName}.`);
-              }}
+              disabled={retryingId === row.id}
+              onClick={() => handleRetryNotification(row.id)}
             >
-              <RefreshCw size={15} />
+              <RefreshCw
+                size={15}
+                className={retryingId === row.id ? 'btn-spinner' : undefined}
+              />
             </button>
           )}
         </div>
@@ -561,16 +599,22 @@ export function NotificationsPage() {
       <Modal
         open={sendOpen}
         onClose={() => setSendOpen(false)}
-        title="Send Follow-up Notification (Mock)"
-        subtitle="Creates a mock Email or WhatsApp log in the central ATS."
+        title="Send Follow-up Notification"
+        subtitle="Dispatches Email via configured mail server and logs in central ATS."
         size="md"
         footer={
           <>
             <Button variant="secondary" onClick={() => setSendOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" form="send-notif-form" variant="primary" leftIcon={<Send size={14} />}>
-              Log Notification
+            <Button
+              type="submit"
+              form="send-notif-form"
+              variant="primary"
+              leftIcon={<Send size={14} />}
+              loading={sendingNotif}
+            >
+              Send Notification
             </Button>
           </>
         }

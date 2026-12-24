@@ -2,6 +2,7 @@ import {
   Bot,
   FileText,
   FileUp,
+  Loader2,
   MessageSquare,
   RotateCcw,
   Send,
@@ -9,7 +10,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useWorkspace } from '../hooks/useWorkspace';
+import { apiRequest } from '../services/api';
 import { Badge } from './Badge';
 
 const INITIAL_PDF_DOCS = [
@@ -37,18 +41,18 @@ const INITIAL_PDF_DOCS = [
 ];
 
 const QUICK_PROMPTS = [
-  'How to approve a requisition?',
-  'How to upload an Offer Letter?',
-  'How to move candidate in Pipeline?',
-  'How to switch workspaces?',
+  'How can I add a new job?',
+  'How to schedule an interview?',
+  'How to add a candidate manually?',
+  'How to start onboarding after offer?',
 ];
 
 const INITIAL_MESSAGES = [
   {
     id: 'msg-welcome',
     sender: 'bot',
-    text: 'Hi! I am your Ashoka ATS Help Assistant.\n\nAsk any question if you are stuck anywhere in the ATS, or open the Knowledge Base PDFs tab to upload solution PDFs for your team.',
-    sourcePdf: 'Ashoka_ATS_User_Guide_v1.pdf',
+    text: 'Hi! I am your Ashoka ATS AI Assistant (powered by Groq AI).\n\nAsk me anything about using the platform — adding jobs, scheduling interviews, AI screening, offers & onboarding, workspaces, or HR tips!',
+    sourcePdf: 'Groq AI • Ashoka ATS Guide',
   },
 ];
 
@@ -98,30 +102,76 @@ function buildMockAssistantReply(query, pdfDocs) {
 }
 
 export function KnowledgeBaseChatbot() {
+  const { activeWorkspace } = useWorkspace();
+  const location = useLocation();
+  const messagesEndRef = useRef(null);
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('chat'); // 'chat' | 'pdfs'
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
+  const [thinking, setThinking] = useState(false);
   const [pdfDocs, setPdfDocs] = useState(INITIAL_PDF_DOCS);
   const [uploadNotice, setUploadNotice] = useState('');
 
-  const handleSendQuestion = (questionText) => {
-    const cleanText = (questionText ?? input).trim();
-    if (!cleanText) return;
+  useEffect(() => {
+    if (isOpen) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, thinking, isOpen]);
 
-    const reply = buildMockAssistantReply(cleanText, pdfDocs);
+  const handleSendQuestion = async (questionText) => {
+    const cleanText = (questionText ?? input).trim();
+    if (!cleanText || thinking) return;
+
     const now = Date.now();
-    setMessages((prev) => [
-      ...prev,
-      { id: `msg-u-${now}`, sender: 'user', text: cleanText },
-      {
-        id: `msg-b-${now + 1}`,
-        sender: 'bot',
-        text: reply.text,
-        sourcePdf: reply.sourcePdf,
-      },
-    ]);
+    const userMsg = { id: `msg-u-${now}`, sender: 'user', text: cleanText };
+    const nextHistory = messages
+      .filter((m) => m.id !== 'msg-welcome')
+      .slice(-6)
+      .map((m) => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        content: m.text,
+      }));
+
+    setMessages((prev) => [...prev, userMsg]);
     setInput('');
+    setThinking(true);
+
+    try {
+      const res = await apiRequest('/ats/ai/chat', {
+        method: 'POST',
+        body: {
+          message: cleanText,
+          history: nextHistory,
+          context: `Workspace: ${activeWorkspace?.name || 'Ashoka Internal'}, Current page: ${location.pathname}`,
+        },
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-b-${Date.now()}`,
+          sender: 'bot',
+          text: res?.reply || 'I could not generate a response right now. Please try again.',
+          sourcePdf: res?.poweredBy ? `${res.poweredBy} • Ashoka ATS Guide` : 'Groq AI',
+        },
+      ]);
+    } catch (err) {
+      const fallback = buildMockAssistantReply(cleanText, pdfDocs);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-b-${Date.now()}`,
+          sender: 'bot',
+          text:
+            err?.message && !fallback.text.startsWith('Here is a UI preview')
+              ? fallback.text
+              : `Unable to reach Groq AI right now (${err?.message || 'network error'}). Please try again shortly.`,
+          sourcePdf: 'Fallback Guide',
+        },
+      ]);
+    } finally {
+      setThinking(false);
+    }
   };
 
   const handlePdfUpload = (event) => {
@@ -161,7 +211,7 @@ export function KnowledgeBaseChatbot() {
               <div>
                 <div className="kb-header__title">ATS Knowledge Assistant</div>
                 <div className="kb-header__sub">
-                  {pdfDocs.length} solution PDF{pdfDocs.length === 1 ? '' : 's'} loaded
+                  Powered by Groq AI &middot; Platform Guide
                 </div>
               </div>
             </div>
@@ -221,15 +271,24 @@ export function KnowledgeBaseChatbot() {
                     key={msg.id}
                     className={`kb-msg ${msg.sender === 'user' ? 'kb-msg--user' : 'kb-msg--bot'}`}
                   >
-                    <div>{msg.text}</div>
+                    <div style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>
                     {msg.sender === 'bot' && msg.sourcePdf && (
                       <div className="kb-msg__source">
-                        <FileText size={11} />
+                        <Sparkles size={11} />
                         <span>{msg.sourcePdf}</span>
                       </div>
                     )}
                   </div>
                 ))}
+                {thinking && (
+                  <div className="kb-msg kb-msg--bot">
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <Loader2 size={14} className="btn-spinner" />
+                      <span>Thinking...</span>
+                    </div>
+                  </div>
+                )}
+                <div ref={messagesEndRef} />
               </div>
 
               <div className="kb-prompts" aria-label="Quick help prompts">
@@ -238,6 +297,7 @@ export function KnowledgeBaseChatbot() {
                     key={prompt}
                     type="button"
                     className="kb-prompt-chip"
+                    disabled={thinking}
                     onClick={() => handleSendQuestion(prompt)}
                   >
                     {prompt}
@@ -264,8 +324,9 @@ export function KnowledgeBaseChatbot() {
                 <input
                   type="text"
                   className="kb-composer__input"
-                  placeholder="Ask where you are stuck in ATS..."
+                  placeholder={thinking ? 'Waiting for Groq AI...' : 'Ask where you are stuck in ATS...'}
                   value={input}
+                  disabled={thinking}
                   onChange={(e) => setInput(e.target.value)}
                 />
                 <button

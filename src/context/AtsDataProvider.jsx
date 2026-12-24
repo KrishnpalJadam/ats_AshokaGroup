@@ -434,6 +434,24 @@ export function AtsDataProvider({ children }) {
   );
 
   // Candidate & Pipeline Actions
+  const createCandidate = useCallback(
+    async (payload) => {
+      const res = await apiRequest('/ats/candidates', {
+        method: 'POST',
+        body: payload,
+      });
+      if (res?.candidate) {
+        setCandidates((prev) => [res.candidate, ...prev]);
+      }
+      if (res?.application) {
+        setApplications((prev) => [res.application, ...prev]);
+      }
+      prependActivities(res?.activity);
+      return res;
+    },
+    [prependActivities],
+  );
+
   const addCandidateNote = useCallback(
     (candidateId, text) => {
       const cleanText = (text || '').trim();
@@ -1465,69 +1483,33 @@ export function AtsDataProvider({ children }) {
 
   // Notifications, Templates, Brand Config & Settings
   const sendManualNotification = useCallback(
-    ({ applicationId, eventType, channel, messagePreview }) => {
+    async ({ applicationId, eventType, channel, messagePreview }) => {
       const app = applications.find((a) => a.id === applicationId);
       if (!app) return null;
 
-      const tempId = `nlog-temp-${Date.now()}`;
-      const optimistic = {
-        id: tempId,
-        workspaceId: app.workspaceId,
-        applicationId: app.id,
-        candidateId: app.candidateId,
-        jobId: app.jobId,
-        eventType: eventType || NOTIFICATION_EVENTS.APPLICATION_RECEIVED,
-        channel: channel || NOTIFICATION_CHANNELS.EMAIL,
-        deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
-        messagePreview: messagePreview || '',
-        unread: true,
-        sentAt: new Date().toISOString(),
-      };
-
-      setNotificationLogs((prev) => [optimistic, ...prev]);
-
-      apiRequest('/ats/notifications/send', {
+      const res = await apiRequest('/ats/notifications/send', {
         method: 'POST',
         body: { applicationId, eventType, channel, messagePreview },
-      })
-        .then((res) => {
-          if (res?.notification) {
-            setNotificationLogs((prev) =>
-              prev.map((n) => (n.id === tempId ? res.notification : n)),
-            );
-          }
-        })
-        .catch((err) => {
-          console.error('Failed to send notification:', err);
-          refreshAtsData();
-        });
-
-      return optimistic;
-    },
-    [applications, refreshAtsData],
-  );
-
-  const retryNotification = useCallback(
-    (notificationId) => {
-      setNotificationLogs((prev) =>
-        prev.map((log) =>
-          log.id === notificationId
-            ? {
-                ...log,
-                deliveryStatus: NOTIFICATION_DELIVERY_STATUSES.SENT,
-                sentAt: new Date().toISOString(),
-              }
-            : log,
-        ),
-      );
-
-      apiRequest(`/ats/notifications/${notificationId}/retry`, { method: 'POST' }).catch((err) => {
-        console.error('Failed to retry notification:', err);
-        refreshAtsData();
       });
+      if (res?.notification) {
+        setNotificationLogs((prev) => [res.notification, ...prev]);
+      }
+      return res?.notification || null;
     },
-    [refreshAtsData],
+    [applications],
   );
+
+  const retryNotification = useCallback(async (notificationId) => {
+    const res = await apiRequest(`/ats/notifications/${notificationId}/retry`, {
+      method: 'POST',
+    });
+    if (res?.notification) {
+      setNotificationLogs((prev) =>
+        prev.map((log) => (log.id === notificationId ? res.notification : log)),
+      );
+    }
+    return res?.notification || null;
+  }, []);
 
   const markAllNotificationsRead = useCallback(
     (workspaceId) => {
@@ -1673,6 +1655,7 @@ export function AtsDataProvider({ children }) {
       updateJob,
       publishJob,
       closeJob,
+      createCandidate,
       addCandidateNote,
       addCandidateTag,
       removeCandidateTag,
@@ -1733,6 +1716,7 @@ export function AtsDataProvider({ children }) {
       updateJob,
       publishJob,
       closeJob,
+      createCandidate,
       addCandidateNote,
       addCandidateTag,
       removeCandidateTag,

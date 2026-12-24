@@ -22,9 +22,10 @@ import {
   StatCard,
 } from '../../../components';
 import { useAtsData } from '../../../hooks/useAtsData';
+import { useToast } from '../../../hooks/useToast';
 import { useWorkspace } from '../../../hooks/useWorkspace';
 import { uploadFileToCloud } from '../../../services/api';
-import { ONBOARDING_DOC_STATUSES } from '../../../types';
+import { OFFER_STATUSES, ONBOARDING_DOC_STATUSES } from '../../../types';
 import { formatDate } from '../../../utils';
 
 const DOC_STATUS_TONES = {
@@ -37,6 +38,7 @@ const DOC_STATUS_TONES = {
 export function OnboardingPage({ embedded = false } = {}) {
   const { activeWorkspace, activeWorkspaceId } = useWorkspace();
   const {
+    offers,
     onboardings,
     getEnrichedApplications,
     ensureOnboardingForApplication,
@@ -45,6 +47,7 @@ export function OnboardingPage({ embedded = false } = {}) {
     addOnboardingChecklistItem,
     removeOnboardingChecklistItem,
   } = useAtsData();
+  const toast = useToast();
 
   const [newItemLabels, setNewItemLabels] = useState({});
   const [remarksDrafts, setRemarksDrafts] = useState({});
@@ -76,8 +79,21 @@ export function OnboardingPage({ embedded = false } = {}) {
       };
     });
 
+  const acceptedOfferAppIds = new Set(
+    offers
+      .filter(
+        (off) =>
+          off.workspaceId === activeWorkspaceId &&
+          String(off.status || '').toUpperCase() ===
+            String(OFFER_STATUSES.ACCEPTED || 'ACCEPTED').toUpperCase(),
+      )
+      .map((off) => off.applicationId),
+  );
+
   const eligibleForStart = wsApplications.filter(
-    (app) => !onboardings.some((o) => o.applicationId === app.id),
+    (app) =>
+      acceptedOfferAppIds.has(app.id) &&
+      !onboardings.some((o) => o.applicationId === app.id),
   );
 
   const totalApprovedDocs = wsOnboardings.reduce((sum, o) => sum + o.approvedCount, 0);
@@ -95,18 +111,28 @@ export function OnboardingPage({ embedded = false } = {}) {
     try {
       const cloudRes = await uploadFileToCloud(file, 'onboarding');
       uploadOnboardingDoc(onboardingId, itemId, file.name, cloudRes.url);
-      setNotice(`Uploaded "${file.name}" to Cloudinary for verification.`);
+      const msg = `Uploaded "${file.name}" to Cloudinary for verification.`;
+      setNotice(msg);
+      toast.success(msg);
     } catch (err) {
-      setNotice(err.message || `Failed to upload "${file.name}". Check Cloudinary config.`);
+      const msg = err.message || `Failed to upload "${file.name}". Check Cloudinary config.`;
+      setNotice(msg);
+      toast.error(msg);
     }
   };
 
   const handleStartOnboarding = (event) => {
     event.preventDefault();
     if (!startAppId) return;
+    if (!acceptedOfferAppIds.has(startAppId)) {
+      toast.error('Onboarding can only be started after the candidate accepts their offer.');
+      return;
+    }
     ensureOnboardingForApplication(startAppId);
     setStartModalOpen(false);
-    setNotice('Initialized onboarding checklist for selected candidate.');
+    const msg = 'Initialized onboarding checklist for offer-accepted candidate.';
+    setNotice(msg);
+    toast.success(msg);
   };
 
   return (

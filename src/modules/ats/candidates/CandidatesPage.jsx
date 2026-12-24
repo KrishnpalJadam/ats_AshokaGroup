@@ -6,6 +6,8 @@ import {
   GitMerge,
   Layers,
   Search,
+  Upload,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -16,15 +18,44 @@ import {
   Button,
   Card,
   DataTable,
+  Input,
   Modal,
   PageHeader,
   Select,
   StatCard,
 } from '../../../components';
 import { useAtsData } from '../../../hooks/useAtsData';
+import { useToast } from '../../../hooks/useToast';
 import { useWorkspace } from '../../../hooks/useWorkspace';
+import { uploadFileToCloud } from '../../../services/api';
 import { findPotentialDuplicateCandidates, formatDate } from '../../../utils';
 import { ResumePreviewModal } from '../components/ResumePreviewModal';
+
+const INITIAL_CANDIDATE_FORM = {
+  fullName: '',
+  email: '',
+  phone: '',
+  currentLocation: '',
+  totalExperienceYears: '',
+  currentTitle: '',
+  currentCompany: '',
+  education: '',
+  skills: '',
+  source: 'Manual Entry',
+  jobId: '',
+  resumeFileName: '',
+  resumeFileUrl: '',
+  resumeSummary: '',
+};
+
+const SOURCE_OPTIONS = [
+  { value: 'Manual Entry', label: 'Manual Entry' },
+  { value: 'Walk-in', label: 'Walk-in' },
+  { value: 'Employee Referral', label: 'Employee Referral' },
+  { value: 'LinkedIn', label: 'LinkedIn' },
+  { value: 'Naukri / Job Portal', label: 'Naukri / Job Portal' },
+  { value: 'Recruitment Agency', label: 'Recruitment Agency' },
+];
 
 export function CandidatesPage({ embedded = false } = {}) {
   const { activeWorkspace, activeWorkspaceId } = useWorkspace();
@@ -32,8 +63,10 @@ export function CandidatesPage({ embedded = false } = {}) {
     jobs,
     candidates,
     getEnrichedApplications,
+    createCandidate,
     mergeDuplicateCandidates,
   } = useAtsData();
+  const toast = useToast();
 
   const [search, setSearch] = useState('');
   const [jobFilter, setJobFilter] = useState('ALL');
@@ -43,6 +76,71 @@ export function CandidatesPage({ embedded = false } = {}) {
   const [previewCandidate, setPreviewCandidate] = useState(null);
   const [duplicatesModalOpen, setDuplicatesModalOpen] = useState(false);
   const [dismissedDupIds, setDismissedDupIds] = useState([]);
+
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [candidateForm, setCandidateForm] = useState(INITIAL_CANDIDATE_FORM);
+  const [formError, setFormError] = useState('');
+  const [savingCandidate, setSavingCandidate] = useState(false);
+  const [uploadingResume, setUploadingResume] = useState(false);
+
+  const openAddCandidateModal = () => {
+    setCandidateForm(INITIAL_CANDIDATE_FORM);
+    setFormError('');
+    setAddModalOpen(true);
+  };
+
+  const handleResumeUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setFormError('');
+    setUploadingResume(true);
+    try {
+      const uploaded = await uploadFileToCloud(file, 'resumes');
+      setCandidateForm((prev) => ({
+        ...prev,
+        resumeFileName: uploaded.fileName || file.name,
+        resumeFileUrl: uploaded.url || '',
+      }));
+      toast.success(`Uploaded resume "${file.name}".`);
+    } catch (err) {
+      const msg = err?.message || 'Resume upload failed.';
+      setFormError(msg);
+      toast.error(msg);
+    } finally {
+      setUploadingResume(false);
+    }
+  };
+
+  const handleAddCandidateSubmit = async (event) => {
+    event.preventDefault();
+    setFormError('');
+
+    if (!candidateForm.fullName.trim() || !candidateForm.email.trim()) {
+      setFormError('Full name and email address are required.');
+      return;
+    }
+
+    setSavingCandidate(true);
+    try {
+      const res = await createCandidate({
+        ...candidateForm,
+        workspaceId: activeWorkspaceId,
+      });
+      toast.success(
+        res?.application
+          ? `Added ${candidateForm.fullName.trim()} and linked to job (${res.application.applicationCode}).`
+          : `Added ${candidateForm.fullName.trim()} to Candidate Database.`,
+      );
+      setAddModalOpen(false);
+      setCandidateForm(INITIAL_CANDIDATE_FORM);
+    } catch (err) {
+      const msg = err?.message || 'Failed to add candidate.';
+      setFormError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingCandidate(false);
+    }
+  };
 
   const wsCandidates = candidates.filter((c) => c.workspaceId === activeWorkspaceId);
   const wsJobs = jobs.filter((j) => j.workspaceId === activeWorkspaceId);
@@ -203,6 +301,15 @@ export function CandidatesPage({ embedded = false } = {}) {
           title="Candidates"
           subtitle={`Central candidate directory for ${activeWorkspace?.name || 'Ashoka Internal'} (Candidate & Application kept separate).`}
           badge={<Badge tone="mint">{activeWorkspace?.name}</Badge>}
+          actions={
+            <Button
+              variant="primary"
+              leftIcon={<UserPlus size={15} />}
+              onClick={openAddCandidateModal}
+            >
+              Add Candidate
+            </Button>
+          }
         />
       )}
 
@@ -298,6 +405,19 @@ export function CandidatesPage({ embedded = false } = {}) {
             <span>Multiple Applications Only</span>
           </label>
         </div>
+
+        {embedded && (
+          <div className="toolbar__right">
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<UserPlus size={15} />}
+              onClick={openAddCandidateModal}
+            >
+              Add Candidate
+            </Button>
+          </div>
+        )}
       </div>
 
       <Card title="Candidate Database" icon={<Users size={17} />} noPadding>
@@ -383,6 +503,209 @@ export function CandidatesPage({ embedded = false } = {}) {
             </Card>
           ))
         )}
+      </Modal>
+      {/* Add Candidate Manually Modal */}
+      <Modal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        title="Add Candidate Manually"
+        subtitle={`Workspace: ${activeWorkspace?.name || 'Ashoka Internal'}`}
+        size="lg"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAddModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="add-candidate-form"
+              variant="primary"
+              loading={savingCandidate}
+              disabled={uploadingResume}
+            >
+              Save Candidate
+            </Button>
+          </>
+        }
+      >
+        <form id="add-candidate-form" onSubmit={handleAddCandidateSubmit} className="auth-form">
+          {formError && (
+            <div className="auth-alert auth-alert--error" role="alert">
+              <span>{formError}</span>
+            </div>
+          )}
+
+          <div className="form-grid-2">
+            <Input
+              label="Full Name"
+              required
+              placeholder="e.g., Priya Sharma"
+              value={candidateForm.fullName}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({ ...prev, fullName: e.target.value }))
+              }
+            />
+            <Input
+              label="Email Address"
+              type="email"
+              required
+              placeholder="e.g., priya.sharma@gmail.com"
+              value={candidateForm.email}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({ ...prev, email: e.target.value }))
+              }
+            />
+          </div>
+
+          <div className="form-grid-2">
+            <Input
+              label="Mobile / Phone"
+              required
+              placeholder="e.g., +91 98765 43210"
+              value={candidateForm.phone}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({ ...prev, phone: e.target.value }))
+              }
+            />
+            <Input
+              label="Current Location"
+              placeholder="e.g., Hyderabad, Telangana"
+              value={candidateForm.currentLocation}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({ ...prev, currentLocation: e.target.value }))
+              }
+            />
+          </div>
+
+          <div className="form-grid-2">
+            <Input
+              label="Current Role / Title"
+              placeholder="e.g., Store Manager"
+              value={candidateForm.currentTitle}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({ ...prev, currentTitle: e.target.value }))
+              }
+            />
+            <Input
+              label="Current / Last Company"
+              placeholder="e.g., Cafe Coffee Day"
+              value={candidateForm.currentCompany}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({ ...prev, currentCompany: e.target.value }))
+              }
+            />
+          </div>
+
+          <div className="form-grid-2">
+            <Input
+              label="Total Experience (Years)"
+              type="number"
+              min="0"
+              step="0.5"
+              placeholder="e.g., 2.5"
+              value={candidateForm.totalExperienceYears}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({
+                  ...prev,
+                  totalExperienceYears: e.target.value,
+                }))
+              }
+            />
+            <Input
+              label="Education"
+              placeholder="e.g., BHM / B.Com / MBA"
+              value={candidateForm.education}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({ ...prev, education: e.target.value }))
+              }
+            />
+          </div>
+
+          <div className="form-grid-2">
+            <Select
+              label="Source"
+              value={candidateForm.source}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({ ...prev, source: e.target.value }))
+              }
+              options={SOURCE_OPTIONS}
+            />
+            <Select
+              label="Link to Open Job (Optional)"
+              value={candidateForm.jobId}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({ ...prev, jobId: e.target.value }))
+              }
+              options={[
+                { value: '', label: 'Do not link to a job yet' },
+                ...wsJobs.map((j) => ({
+                  value: j.id,
+                  label: `${j.title} (${j.jobLocation || j.location || 'India'})`,
+                })),
+              ]}
+            />
+          </div>
+
+          <Input
+            label="Key Skills (comma-separated)"
+            placeholder="e.g., POS Billing, Store Operations, Inventory, Customer Service"
+            value={candidateForm.skills}
+            onChange={(e) =>
+              setCandidateForm((prev) => ({ ...prev, skills: e.target.value }))
+            }
+          />
+
+          <div className="field">
+            <label htmlFor="manual-candidate-resume" className="field__label">
+              Resume Upload (Optional — PDF, DOC, DOCX)
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <label
+                htmlFor="manual-candidate-resume"
+                className="btn btn--secondary btn--sm"
+                style={{ cursor: uploadingResume ? 'wait' : 'pointer' }}
+              >
+                <Upload size={14} />
+                <span>
+                  {uploadingResume
+                    ? 'Uploading resume...'
+                    : candidateForm.resumeFileName
+                      ? 'Replace Resume'
+                      : 'Upload Resume'}
+                </span>
+              </label>
+              <input
+                id="manual-candidate-resume"
+                type="file"
+                accept=".pdf,.doc,.docx"
+                style={{ display: 'none' }}
+                disabled={uploadingResume}
+                onChange={handleResumeUpload}
+              />
+              {candidateForm.resumeFileName && (
+                <Badge tone="mint">
+                  <FileText size={12} />
+                  <span>{candidateForm.resumeFileName}</span>
+                </Badge>
+              )}
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="manual-candidate-summary" className="field__label">
+              Notes / Profile Summary
+            </label>
+            <textarea
+              id="manual-candidate-summary"
+              className="field__textarea"
+              placeholder="Optional HR notes or short candidate summary..."
+              value={candidateForm.resumeSummary}
+              onChange={(e) =>
+                setCandidateForm((prev) => ({ ...prev, resumeSummary: e.target.value }))
+              }
+            />
+          </div>
+        </form>
       </Modal>
     </div>
   );

@@ -9,7 +9,7 @@ import {
   Tag,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Badge,
@@ -23,6 +23,7 @@ import {
 } from '../../../components';
 import { ROUTES } from '../../../config/routes';
 import { useAtsData } from '../../../hooks/useAtsData';
+import { useToast } from '../../../hooks/useToast';
 import {
   ADDITIONAL_PIPELINE_STATUSES,
   PIPELINE_STAGES,
@@ -49,12 +50,24 @@ export function AtsSettingsPage() {
     updateBrandConfig,
   } = useAtsData();
 
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState('company'); // 'company' | 'brands' | 'lists'
   const [notice, setNotice] = useState('');
+  const [savingCompany, setSavingCompany] = useState(false);
+  const [savingBrand, setSavingBrand] = useState(false);
 
-  const [companyForm, setCompanyForm] = useState(atsSettings.company);
-  const [notifNumberForm, setNotifNumberForm] = useState(atsSettings.notificationNumber);
+  const [companyForm, setCompanyForm] = useState(atsSettings.company || {});
+  const [notifNumberForm, setNotifNumberForm] = useState(atsSettings.notificationNumber || {});
   const [newListInputs, setNewListInputs] = useState({});
+
+  useEffect(() => {
+    if (atsSettings?.company) {
+      setCompanyForm(atsSettings.company);
+    }
+    if (atsSettings?.notificationNumber) {
+      setNotifNumberForm(atsSettings.notificationNumber);
+    }
+  }, [atsSettings]);
 
   const [editingBrand, setEditingBrand] = useState(null);
   const [brandForm, setBrandForm] = useState({
@@ -64,13 +77,22 @@ export function AtsSettingsPage() {
     isActive: true,
   });
 
-  const handleSaveCompany = (event) => {
+  const handleSaveCompany = async (event) => {
     event.preventDefault();
-    updateAtsSettings({
-      company: companyForm,
-      notificationNumber: notifNumberForm,
-    });
-    setNotice('Saved Company Settings & Official Recruitment Notification Number (mock).');
+    setSavingCompany(true);
+    try {
+      await updateAtsSettings({
+        company: companyForm,
+        notificationNumber: notifNumberForm,
+      });
+      const msg = 'Saved Company Settings & Official Recruitment Notification Number.';
+      setNotice(msg);
+      toast.success(msg);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save settings.');
+    } finally {
+      setSavingCompany(false);
+    }
   };
 
   const handleAddListItem = (listKey, event) => {
@@ -99,20 +121,29 @@ export function AtsSettingsPage() {
     });
   };
 
-  const handleSaveBrand = (event) => {
+  const handleSaveBrand = async (event) => {
     event.preventDefault();
     if (!editingBrand) return;
-    updateBrandConfig(editingBrand.id, brandForm);
-    setNotice(`Updated brand configuration for ${editingBrand.name}.`);
-    setEditingBrand(null);
+    setSavingBrand(true);
+    try {
+      await updateBrandConfig(editingBrand.id, brandForm);
+      const msg = `Updated brand configuration for ${editingBrand.name}.`;
+      setNotice(msg);
+      toast.success(msg);
+      setEditingBrand(null);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update brand.');
+    } finally {
+      setSavingBrand(false);
+    }
   };
 
   return (
     <div>
       <PageHeader
         title="ATS Settings"
-        subtitle="Configure Ashoka Group company profile, confirmed brands, recruitment lists, and notification preferences."
-        badge={<Badge tone="navy">Mock Configuration</Badge>}
+        subtitle="Configure Ashoka Group company profile, career brands, and recruitment notification settings."
+        badge={<Badge tone="mint">Live Database</Badge>}
       />
 
       {notice && (
@@ -222,7 +253,7 @@ export function AtsSettingsPage() {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <Button type="submit" variant="primary" size="md">
+              <Button type="submit" variant="primary" size="md" loading={savingCompany}>
                 Save Company &amp; Notification Settings
               </Button>
             </div>
@@ -360,7 +391,7 @@ export function AtsSettingsPage() {
             <Button variant="secondary" onClick={() => setEditingBrand(null)}>
               Cancel
             </Button>
-            <Button type="submit" form="edit-brand-form" variant="primary">
+            <Button type="submit" form="edit-brand-form" variant="primary" loading={savingBrand}>
               Save Brand
             </Button>
           </>
