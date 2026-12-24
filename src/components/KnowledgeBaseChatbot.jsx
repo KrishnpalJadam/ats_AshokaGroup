@@ -47,12 +47,14 @@ const QUICK_PROMPTS = [
   'How to start onboarding after offer?',
 ];
 
+const AI_AVATAR_URL = '/images/ai-assistant-avatar.jpg';
+
 const INITIAL_MESSAGES = [
   {
     id: 'msg-welcome',
     sender: 'bot',
-    text: 'Hi! I am your Ashoka ATS AI Assistant (powered by Groq AI).\n\nAsk me anything about using the platform — adding jobs, scheduling interviews, AI screening, offers & onboarding, workspaces, or HR tips!',
-    sourcePdf: 'Groq AI • Ashoka ATS Guide',
+    text: 'Hi! I am Asha, your Ashoka ATS AI Assistant (powered by Groq AI).\n\nAsk me anything about using the platform — adding jobs, scheduling interviews, AI screening, offers & onboarding, workspaces, or HR tips!',
+    sourcePdf: 'Asha • Ashoka ATS Guide',
   },
 ];
 
@@ -226,13 +228,45 @@ export function KnowledgeBaseChatbot() {
           {/* Header */}
           <div className="kb-header">
             <div className="kb-header__brand">
-              <div className="kb-header__avatar">
-                <Bot size={18} />
+              <div
+                className="kb-header__avatar"
+                style={{
+                  position: 'relative',
+                  padding: 0,
+                  overflow: 'visible',
+                  background: '#E2F3EA',
+                }}
+              >
+                <img
+                  src={AI_AVATAR_URL}
+                  alt="Asha — Ashoka AI Assistant"
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    display: 'block',
+                    border: '2px solid rgba(167, 243, 208, 0.85)',
+                  }}
+                />
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    right: -1,
+                    bottom: -1,
+                    width: 10,
+                    height: 10,
+                    borderRadius: '50%',
+                    background: '#22C55E',
+                    border: '2px solid #172B40',
+                  }}
+                />
               </div>
               <div>
-                <div className="kb-header__title">ATS Knowledge Assistant</div>
+                <div className="kb-header__title">Asha &middot; Ashoka AI</div>
                 <div className="kb-header__sub">
-                  Powered by Groq AI &middot; Platform Guide
+                  Online &middot; HR &amp; ATS Assistant
                 </div>
               </div>
             </div>
@@ -441,15 +475,30 @@ export function KnowledgeBaseChatbot() {
       <button
         type="button"
         className="kb-fab"
-        aria-label={isOpen ? 'Close ATS Help Chatbot' : 'Open ATS Help Chatbot'}
+        aria-label={isOpen ? 'Close Asha AI Assistant' : 'Open Asha AI Assistant'}
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
       >
-        <span className="kb-fab__icon">
-          {isOpen ? <X size={17} /> : <Bot size={18} />}
+        <span className="kb-fab__icon" style={{ padding: 0, overflow: 'visible' }}>
+          {isOpen ? (
+            <X size={17} />
+          ) : (
+            <img
+              src={AI_AVATAR_URL}
+              alt="Asha AI"
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                display: 'block',
+                border: '1.5px solid rgba(255,255,255,0.85)',
+              }}
+            />
+          )}
           {!isOpen && <span className="kb-fab__dot" aria-hidden="true" />}
         </span>
-        <span>{isOpen ? '' : 'Help?'}</span>
+        <span>{isOpen ? '' : 'Ask Asha'}</span>
       </button>
     </>
   );
