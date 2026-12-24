@@ -56,6 +56,27 @@ const INITIAL_MESSAGES = [
   },
 ];
 
+function renderFormattedText(text = '') {
+  const lines = String(text || '').split('\n');
+  return lines.map((rawLine, lineIdx) => {
+    const cleanedLine = rawLine
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/^\s*[-*]\s+/, '• ');
+    const parts = cleanedLine.split(/(\*\*[^*]+\*\*)/g);
+    return (
+      <span key={lineIdx}>
+        {parts.map((part, partIdx) => {
+          if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+            return <strong key={partIdx}>{part.slice(2, -2)}</strong>;
+          }
+          return <span key={partIdx}>{part.replace(/\*\*/g, '')}</span>;
+        })}
+        {lineIdx < lines.length - 1 ? '\n' : null}
+      </span>
+    );
+  });
+}
+
 function formatFileSize(bytes) {
   if (!bytes || Number.isNaN(Number(bytes))) return '';
   if (bytes < 1024) return `${bytes} B`;
@@ -271,7 +292,7 @@ export function KnowledgeBaseChatbot() {
                     key={msg.id}
                     className={`kb-msg ${msg.sender === 'user' ? 'kb-msg--user' : 'kb-msg--bot'}`}
                   >
-                    <div style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>
+                    <div style={{ whiteSpace: 'pre-wrap' }}>{renderFormattedText(msg.text)}</div>
                     {msg.sender === 'bot' && msg.sourcePdf && (
                       <div className="kb-msg__source">
                         <Sparkles size={11} />
