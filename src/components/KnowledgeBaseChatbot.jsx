@@ -53,7 +53,7 @@ const INITIAL_MESSAGES = [
   {
     id: 'msg-welcome',
     sender: 'bot',
-    text: 'Hi! I am Asha, your Ashoka ATS AI Assistant (powered by Groq AI).\n\nAsk me anything about using the platform — adding jobs, scheduling interviews, AI screening, offers & onboarding, workspaces, or HR tips!',
+    text: 'Hi! I am Asha, your Ashoka ATS AI Assistant.\n\nAsk me anything about using the platform — adding jobs, scheduling interviews, AI screening, offers & onboarding, workspaces, or HR tips!',
     sourcePdf: 'Asha • Ashoka ATS Guide',
   },
 ];
@@ -188,7 +188,7 @@ export function KnowledgeBaseChatbot() {
           text:
             err?.message && !fallback.text.startsWith('Here is a UI preview')
               ? fallback.text
-              : `Unable to reach Groq AI right now (${err?.message || 'network error'}). Please try again shortly.`,
+              : `Unable to reach the assistant right now (${err?.message || 'network error'}). Please try again shortly.`,
           sourcePdf: 'Fallback Guide',
         },
       ]);
@@ -373,7 +373,7 @@ export function KnowledgeBaseChatbot() {
                 <input
                   type="text"
                   className="kb-composer__input"
-                  placeholder={thinking ? 'Waiting for Groq AI...' : 'Ask where you are stuck in ATS...'}
+                  placeholder={thinking ? 'Asha is thinking...' : 'Ask where you are stuck in ATS...'}
                   value={input}
                   disabled={thinking}
                   onChange={(e) => setInput(e.target.value)}
