@@ -25,6 +25,20 @@ export function clearAuthToken() {
   setAuthToken('');
 }
 
+export function buildDocumentPreviewUrl(url, fileName = 'document.pdf', download = false) {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (clean.includes('res.cloudinary.com')) {
+    const params = new URLSearchParams({
+      url: clean,
+      fileName: fileName || 'document.pdf',
+      ...(download ? { download: '1' } : {}),
+    });
+    return `${API_BASE}/uploads/preview?${params.toString()}`;
+  }
+  return clean;
+}
+
 async function parseResponse(response) {
   const contentType = response.headers.get('content-type') || '';
   const data = contentType.includes('application/json')

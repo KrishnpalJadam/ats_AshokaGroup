@@ -1,6 +1,9 @@
 import {
   Building2,
   CheckCircle2,
+  Download,
+  ExternalLink,
+  Eye,
   FileUp,
   Plus,
   Trash2,
@@ -24,7 +27,7 @@ import {
 import { useAtsData } from '../../../hooks/useAtsData';
 import { useToast } from '../../../hooks/useToast';
 import { useWorkspace } from '../../../hooks/useWorkspace';
-import { uploadFileToCloud } from '../../../services/api';
+import { buildDocumentPreviewUrl, uploadFileToCloud } from '../../../services/api';
 import { OFFER_STATUSES, ONBOARDING_DOC_STATUSES } from '../../../types';
 import { formatDate } from '../../../utils';
 
@@ -53,6 +56,8 @@ export function OnboardingPage({ embedded = false } = {}) {
   const [remarksDrafts, setRemarksDrafts] = useState({});
   const [startModalOpen, setStartModalOpen] = useState(false);
   const [startAppId, setStartAppId] = useState('');
+  const [previewDoc, setPreviewDoc] = useState(null);
+  const [uploadingKey, setUploadingKey] = useState('');
   const [notice, setNotice] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(4);
@@ -108,16 +113,21 @@ export function OnboardingPage({ embedded = false } = {}) {
   const handleUploadMockDoc = async (onboardingId, itemId, event) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    const key = `${onboardingId}-${itemId}`;
+    setUploadingKey(key);
     try {
       const cloudRes = await uploadFileToCloud(file, 'onboarding');
       uploadOnboardingDoc(onboardingId, itemId, file.name, cloudRes.url);
-      const msg = `Uploaded "${file.name}" to Cloudinary for verification.`;
+      const msg = `Uploaded "${file.name}" for verification.`;
       setNotice(msg);
       toast.success(msg);
     } catch (err) {
       const msg = err.message || `Failed to upload "${file.name}". Check Cloudinary config.`;
       setNotice(msg);
       toast.error(msg);
+    } finally {
+      setUploadingKey('');
+      event.target.value = '';
     }
   };
 
@@ -312,18 +322,42 @@ export function OnboardingPage({ embedded = false } = {}) {
                       </div>
 
                       <div className="checklist-item__actions">
+                        {item.fileUrl && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            leftIcon={<Eye size={13} />}
+                            onClick={() =>
+                              setPreviewDoc({
+                                label: item.label,
+                                fileName: item.fileName || `${item.label}.pdf`,
+                                fileUrl: item.fileUrl,
+                                candidateName: onb.candidate?.fullName || 'Candidate',
+                              })
+                            }
+                          >
+                            View Doc
+                          </Button>
+                        )}
                         <label
                           htmlFor={`doc-upload-${onb.id}-${item.id}`}
                           className="btn btn--secondary btn--sm"
-                          style={{ cursor: 'pointer' }}
+                          style={{ cursor: uploadingKey === remarkKey ? 'wait' : 'pointer' }}
                         >
                           <FileUp size={13} />
-                          <span>Upload Mock Doc</span>
+                          <span>
+                            {uploadingKey === remarkKey
+                              ? 'Uploading...'
+                              : item.fileUrl
+                                ? 'Replace Doc'
+                                : 'Upload Doc'}
+                          </span>
                         </label>
                         <input
                           id={`doc-upload-${onb.id}-${item.id}`}
                           type="file"
                           className="sr-only"
+                          disabled={uploadingKey === remarkKey}
                           onChange={(e) => handleUploadMockDoc(onb.id, item.id, e)}
                         />
 
@@ -441,6 +475,77 @@ export function OnboardingPage({ embedded = false } = {}) {
             }))}
           />
         </form>
+      </Modal>
+
+      {/* Onboarding Document Preview Modal */}
+      <Modal
+        open={Boolean(previewDoc)}
+        onClose={() => setPreviewDoc(null)}
+        title={previewDoc ? `${previewDoc.label} — ${previewDoc.candidateName}` : 'Document Preview'}
+        subtitle={previewDoc?.fileName || ''}
+        size="lg"
+        footer={
+          previewDoc && (
+            <>
+              <a
+                href={buildDocumentPreviewUrl(previewDoc.fileUrl, previewDoc.fileName, false)}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ textDecoration: 'none' }}
+              >
+                <Button variant="secondary" leftIcon={<ExternalLink size={14} />}>
+                  Open in New Tab
+                </Button>
+              </a>
+              <a
+                href={buildDocumentPreviewUrl(previewDoc.fileUrl, previewDoc.fileName, true)}
+                download={previewDoc.fileName || 'document'}
+                style={{ textDecoration: 'none' }}
+              >
+                <Button variant="secondary" leftIcon={<Download size={14} />}>
+                  Download
+                </Button>
+              </a>
+              <Button variant="primary" onClick={() => setPreviewDoc(null)}>
+                Close
+              </Button>
+            </>
+          )
+        }
+      >
+        {previewDoc && (() => {
+          const viewUrl = buildDocumentPreviewUrl(previewDoc.fileUrl, previewDoc.fileName, false);
+          const lower = `${previewDoc.fileName} ${previewDoc.fileUrl}`.toLowerCase();
+          if (/\.(png|jpe?g|webp|gif)(\?|$)/i.test(lower)) {
+            return (
+              <div style={{ textAlign: 'center', maxHeight: '65vh', overflowY: 'auto' }}>
+                <img
+                  src={viewUrl}
+                  alt={previewDoc.fileName}
+                  style={{ maxWidth: '100%', height: 'auto', borderRadius: 8 }}
+                />
+              </div>
+            );
+          }
+          const isOffice = lower.includes('.doc') || lower.includes('.docx');
+          const iframeSrc = isOffice
+            ? `https://docs.google.com/gview?url=${encodeURIComponent(viewUrl)}&embedded=true`
+            : viewUrl;
+          return (
+            <iframe
+              title={previewDoc.fileName || previewDoc.label}
+              src={iframeSrc}
+              style={{
+                width: '100%',
+                height: '62vh',
+                minHeight: 460,
+                border: '1px solid var(--border-subtle, #E2E8F0)',
+                borderRadius: 10,
+                backgroundColor: '#fff',
+              }}
+            />
+          );
+        })()}
       </Modal>
     </div>
   );

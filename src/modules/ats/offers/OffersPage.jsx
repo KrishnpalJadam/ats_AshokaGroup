@@ -29,7 +29,7 @@ import {
 import { ROUTES } from '../../../config/routes';
 import { useAtsData } from '../../../hooks/useAtsData';
 import { useWorkspace } from '../../../hooks/useWorkspace';
-import { uploadFileToCloud } from '../../../services/api';
+import { buildDocumentPreviewUrl, uploadFileToCloud } from '../../../services/api';
 import { OFFER_STATUSES } from '../../../types';
 import { formatDate, formatDateTime } from '../../../utils';
 
@@ -491,14 +491,35 @@ export function OffersPage({ embedded = false } = {}) {
           previewOffer && (
             <>
               {previewOffer.offerFileUrl && (
-                <a
-                  href={previewOffer.offerFileUrl}
-                  download={previewOffer.offerFileName || 'Offer_Letter.pdf'}
-                >
-                  <Button variant="secondary" leftIcon={<Download size={14} />}>
-                    Download File
-                  </Button>
-                </a>
+                <>
+                  <a
+                    href={buildDocumentPreviewUrl(
+                      previewOffer.offerFileUrl,
+                      previewOffer.offerFileName || 'Offer_Letter.pdf',
+                      false,
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <Button variant="secondary" leftIcon={<Eye size={14} />}>
+                      Open in New Tab
+                    </Button>
+                  </a>
+                  <a
+                    href={buildDocumentPreviewUrl(
+                      previewOffer.offerFileUrl,
+                      previewOffer.offerFileName || 'Offer_Letter.pdf',
+                      true,
+                    )}
+                    download={previewOffer.offerFileName || 'Offer_Letter.pdf'}
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <Button variant="secondary" leftIcon={<Download size={14} />}>
+                      Download File
+                    </Button>
+                  </a>
+                </>
               )}
               {!previewOffer.offerFileUrl && previewOffer.offerLetterText && (
                 <Button
@@ -552,18 +573,28 @@ export function OffersPage({ embedded = false } = {}) {
               previewOffer.offerFileType === 'application/pdf' ||
               (previewOffer.offerFileName || '').toLowerCase().endsWith('.pdf') ? (
                 <iframe
-                  src={previewOffer.offerFileUrl}
+                  src={buildDocumentPreviewUrl(
+                    previewOffer.offerFileUrl,
+                    previewOffer.offerFileName || 'Offer_Letter.pdf',
+                    false,
+                  )}
                   title={previewOffer.offerFileName || 'Offer Letter Preview'}
                   style={{
                     width: '100%',
-                    height: 420,
+                    height: 460,
                     border: '1px solid var(--border-color)',
                     borderRadius: 8,
+                    background: '#fff',
                   }}
                 />
-              ) : previewOffer.offerFileType?.startsWith('image/') ? (
+              ) : previewOffer.offerFileType?.startsWith('image/') ||
+                /\.(png|jpe?g|webp|gif)$/i.test(previewOffer.offerFileName || '') ? (
                 <img
-                  src={previewOffer.offerFileUrl}
+                  src={buildDocumentPreviewUrl(
+                    previewOffer.offerFileUrl,
+                    previewOffer.offerFileName || 'Offer_Letter.png',
+                    false,
+                  )}
                   alt={previewOffer.offerFileName || 'Offer Letter Preview'}
                   style={{
                     maxWidth: '100%',
@@ -572,13 +603,23 @@ export function OffersPage({ embedded = false } = {}) {
                   }}
                 />
               ) : (
-                <div className="note-card">
-                  <p className="note-card__text">
-                    Uploaded document <strong>{previewOffer.offerFileName}</strong>{' '}
-                    {previewOffer.offerFileSize ? `(${previewOffer.offerFileSize})` : ''} is
-                    attached. Use the Download File button below to open it locally.
-                  </p>
-                </div>
+                <iframe
+                  src={`https://docs.google.com/gview?url=${encodeURIComponent(
+                    buildDocumentPreviewUrl(
+                      previewOffer.offerFileUrl,
+                      previewOffer.offerFileName || 'Offer_Letter.docx',
+                      false,
+                    ),
+                  )}&embedded=true`}
+                  title={previewOffer.offerFileName || 'Offer Letter Preview'}
+                  style={{
+                    width: '100%',
+                    height: 460,
+                    border: '1px solid var(--border-color)',
+                    borderRadius: 8,
+                    background: '#fff',
+                  }}
+                />
               )
             ) : previewOffer.offerLetterText ? (
               <div className="offer-pdf-sheet">
