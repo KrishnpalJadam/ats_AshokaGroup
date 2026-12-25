@@ -83,7 +83,7 @@ export function MasterDashboardPage() {
             )}
             <Link to={ROUTES.MASTER_PROJECTS}>
               <Button variant="primary" size="sm" leftIcon={<FolderKanban size={15} />}>
-                My Projects
+                My Software
               </Button>
             </Link>
           </>
@@ -151,7 +151,7 @@ export function MasterDashboardPage() {
         </Card>
 
         <Card
-          title="My Projects Directory"
+          title="My Software Directory"
           subtitle={`${activeProjects.length} active of ${projects.length} Ashoka Group projects`}
           icon={<FolderKanban size={17} />}
           headerAction={
@@ -267,7 +267,7 @@ export function MasterDashboardPage() {
               Close
             </Button>
             <Link to={ROUTES.MASTER_PROJECTS}>
-              <Button variant="primary">Configure in My Projects</Button>
+              <Button variant="primary">Configure in My Software</Button>
             </Link>
           </>
         }

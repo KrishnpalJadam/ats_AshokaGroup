@@ -63,13 +63,13 @@ export function MasterSettingsPage() {
             </div>
           </div>
           <p style={{ marginTop: 14, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-            Projects listed in My Projects provide central navigation to live Ashoka Group websites
+            Software &amp; portals listed in My Software provide central navigation to live Ashoka Group websites
             and portals without storing credentials.
           </p>
           <div style={{ marginTop: 12 }}>
             <Link to={ROUTES.MASTER_PROJECTS}>
               <Button variant="secondary" size="sm" leftIcon={<FolderKanban size={14} />}>
-                Manage Projects
+                Manage My Software
               </Button>
             </Link>
           </div>

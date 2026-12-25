@@ -175,7 +175,6 @@ export function KnowledgeBaseChatbot() {
           id: `msg-b-${Date.now()}`,
           sender: 'bot',
           text: res?.reply || 'I could not generate a response right now. Please try again.',
-          sourcePdf: res?.poweredBy ? `${res.poweredBy} • Ashoka ATS Guide` : 'Groq AI',
         },
       ]);
     } catch (err) {

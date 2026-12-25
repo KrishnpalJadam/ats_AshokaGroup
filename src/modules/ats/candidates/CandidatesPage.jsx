@@ -84,7 +84,10 @@ export function CandidatesPage({ embedded = false } = {}) {
   const [uploadingResume, setUploadingResume] = useState(false);
 
   const openAddCandidateModal = () => {
-    setCandidateForm(INITIAL_CANDIDATE_FORM);
+    setCandidateForm({
+      ...INITIAL_CANDIDATE_FORM,
+      jobId: wsJobs[0]?.id || '',
+    });
     setFormError('');
     setAddModalOpen(true);
   };
@@ -117,6 +120,11 @@ export function CandidatesPage({ embedded = false } = {}) {
 
     if (!candidateForm.fullName.trim() || !candidateForm.email.trim()) {
       setFormError('Full name and email address are required.');
+      return;
+    }
+
+    if (!candidateForm.jobId) {
+      setFormError('Please select a job to link this candidate to.');
       return;
     }
 
@@ -631,18 +639,20 @@ export function CandidatesPage({ embedded = false } = {}) {
               options={SOURCE_OPTIONS}
             />
             <Select
-              label="Link to Open Job (Optional)"
+              label="Link to Open Job"
+              required
               value={candidateForm.jobId}
               onChange={(e) =>
                 setCandidateForm((prev) => ({ ...prev, jobId: e.target.value }))
               }
-              options={[
-                { value: '', label: 'Do not link to a job yet' },
-                ...wsJobs.map((j) => ({
-                  value: j.id,
-                  label: `${j.title} (${j.jobLocation || j.location || 'India'})`,
-                })),
-              ]}
+              options={
+                wsJobs.length > 0
+                  ? wsJobs.map((j) => ({
+                      value: j.id,
+                      label: `${j.title} (${j.jobLocation || j.location || 'India'})`,
+                    }))
+                  : [{ value: '', label: 'No jobs available in this workspace' }]
+              }
             />
           </div>
 

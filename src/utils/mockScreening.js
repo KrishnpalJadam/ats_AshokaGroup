@@ -83,6 +83,47 @@ function computeSkillAnalysis(candidate, job) {
  * Deterministic mock AI resume screening analyzer.
  * Provides recommendation insights only — Ashoka Group HR makes all final decisions.
  */
+export function resolveApplicationScreening(app, workspaceJobs = [], candidateOverride = null) {
+  const candidate = candidateOverride || app?.candidate || null;
+  const job = app?.job || null;
+  const fallback = evaluateCandidateScreening(candidate, job, workspaceJobs);
+
+  if (app?.screeningAnalysis && typeof app.screeningAnalysis === 'object') {
+    const score =
+      app.screeningAnalysis.matchScore !== undefined
+        ? Math.round(Number(app.screeningAnalysis.matchScore))
+        : app.screeningScore !== null && app.screeningScore !== undefined
+          ? Math.round(Number(app.screeningScore))
+          : fallback.matchScore;
+    return {
+      ...fallback,
+      ...app.screeningAnalysis,
+      matchScore: score,
+      isRoleMismatch:
+        app.screeningAnalysis.isRoleMismatch !== undefined
+          ? Boolean(app.screeningAnalysis.isRoleMismatch)
+          : score < 55,
+    };
+  }
+
+  if (app?.screeningScore !== null && app?.screeningScore !== undefined) {
+    const score = Math.round(Number(app.screeningScore));
+    return {
+      ...fallback,
+      matchScore: score,
+      isRoleMismatch: score < 55,
+      recommendationLabel:
+        score < 55
+          ? 'Role Mismatch — Consider Reassignment'
+          : score < 75
+            ? 'Moderate Match — HR Review'
+            : 'Strong Match',
+    };
+  }
+
+  return fallback;
+}
+
 export function evaluateCandidateScreening(candidate, job, workspaceJobs = []) {
   if (!candidate || !job) {
     return {

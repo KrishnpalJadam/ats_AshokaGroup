@@ -171,32 +171,71 @@ export function ReportsPage() {
     .map(([label, value]) => ({ label, value, suffix: 'apps', color: '#1D5CC6' }))
     .sort((a, b) => b.value - a.value);
 
-  // 9. Recruiter-wise Hiring
-  const recruiterMap = wsApplications.reduce((acc, app) => {
-    const recId = app.assignedRecruiterId || 'usr-ananya';
-    if (!acc[recId]) {
-      const emp = employees.find((e) => e.id === recId);
-      acc[recId] = {
+  // 9. Recruiter-wise Hiring (real HR / Recruiter users only + Unassigned bucket)
+  const HR_RECRUITER_ROLES = new Set([
+    'HR_MANAGER',
+    'HR_EXECUTIVE',
+    'HR_HEAD',
+    'INTERNAL_RECRUITER',
+    'FRANCHISE_RECRUITER',
+    'FRANCHISE_MANAGER',
+  ]);
+  const hrEmployees = employees.filter(
+    (e) =>
+      HR_RECRUITER_ROLES.has(String(e.role || '').toUpperCase()) &&
+      (!Array.isArray(e.workspaceIds) ||
+        e.workspaceIds.length === 0 ||
+        e.workspaceIds.includes(activeWorkspaceId)),
+  );
+
+  const recruiterMap = hrEmployees.reduce((acc, emp) => {
+    acc[emp.id] = {
+      id: emp.id,
+      name: emp.fullName,
+      role: emp.roleLabel || 'HR Recruiter',
+      total: 0,
+      shortlisted: 0,
+      interviews: 0,
+      hired: 0,
+    };
+    return acc;
+  }, {});
+
+  wsApplications.forEach((app) => {
+    const matchedEmp = app.assignedRecruiterId
+      ? employees.find((e) => e.id === app.assignedRecruiterId)
+      : null;
+    const isMatchedHr =
+      matchedEmp && HR_RECRUITER_ROLES.has(String(matchedEmp.role || '').toUpperCase());
+    const recId = isMatchedHr ? matchedEmp.id : '__unassigned__';
+
+    if (!recruiterMap[recId]) {
+      recruiterMap[recId] = {
         id: recId,
-        name: emp?.fullName || 'Ashoka HR Recruiter',
-        role: emp?.roleLabel || 'Recruiter',
+        name: isMatchedHr ? matchedEmp.fullName : 'Unassigned Applications',
+        role: isMatchedHr ? matchedEmp.roleLabel || 'HR Recruiter' : 'No HR recruiter assigned',
         total: 0,
         shortlisted: 0,
         interviews: 0,
         hired: 0,
       };
     }
-    acc[recId].total += 1;
-    if (app.stage === 'Shortlisted') acc[recId].shortlisted += 1;
+
+    recruiterMap[recId].total += 1;
+    if (app.stage === 'Shortlisted') recruiterMap[recId].shortlisted += 1;
     if (['Scheduled for Interview', 'Interviewed', 'Second Round'].includes(app.stage)) {
-      acc[recId].interviews += 1;
+      recruiterMap[recId].interviews += 1;
     }
     if (['Offer Letter', 'Acceptance', 'Onboarding'].includes(app.stage)) {
-      acc[recId].hired += 1;
+      recruiterMap[recId].hired += 1;
     }
-    return acc;
-  }, {});
-  const recruiterRows = Object.values(recruiterMap);
+  });
+
+  const recruiterRows = Object.values(recruiterMap).sort((a, b) => {
+    if (a.id === '__unassigned__') return 1;
+    if (b.id === '__unassigned__') return -1;
+    return b.total - a.total;
+  });
 
   // 10. Application Sources
   const sourceCounts = wsApplications.reduce((acc, app) => {

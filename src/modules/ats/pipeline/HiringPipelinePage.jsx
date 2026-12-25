@@ -33,7 +33,7 @@ import {
   SELECTION_DECISIONS,
 } from '../../../types';
 import {
-  evaluateCandidateScreening,
+  resolveApplicationScreening,
   formatDate,
   formatDateTime,
 } from '../../../utils';
@@ -109,7 +109,7 @@ export function HiringPipelinePage() {
   const wsJobs = jobs.filter((j) => j.workspaceId === activeWorkspaceId);
   const wsApplications = getEnrichedApplications(activeWorkspaceId).map((app) => ({
     ...app,
-    evaluation: evaluateCandidateScreening(app.candidate, app.job, wsJobs),
+    evaluation: resolveApplicationScreening(app, wsJobs),
   }));
 
   const pendingApprovalsCount = wsApplications.filter((app) => {

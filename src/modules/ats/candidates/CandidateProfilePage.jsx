@@ -28,7 +28,7 @@ import {
 import { ROUTES } from '../../../config/routes';
 import { useAtsData } from '../../../hooks/useAtsData';
 import { getWorkspaceById } from '../../../mock';
-import { evaluateCandidateScreening, formatDate, formatDateTime } from '../../../utils';
+import { formatDate, formatDateTime, resolveApplicationScreening } from '../../../utils';
 import { ResumePreviewModal } from '../components/ResumePreviewModal';
 
 export function CandidateProfilePage() {
@@ -257,7 +257,7 @@ export function CandidateProfilePage() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {candidateApplications.map((app) => {
-                const screening = evaluateCandidateScreening(candidate, app.job, wsJobs);
+                const screening = resolveApplicationScreening(app, wsJobs, candidate);
 
                 return (
                   <div

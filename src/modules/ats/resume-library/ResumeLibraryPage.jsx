@@ -12,7 +12,7 @@ import {
 import { ROUTES } from '../../../config/routes';
 import { useAtsData } from '../../../hooks/useAtsData';
 import { useWorkspace } from '../../../hooks/useWorkspace';
-import { evaluateCandidateScreening, formatDate } from '../../../utils';
+import { formatDate, resolveApplicationScreening } from '../../../utils';
 import { ResumePreviewModal } from '../components/ResumePreviewModal';
 
 export function ResumeLibraryPage({ embedded = false } = {}) {
@@ -28,7 +28,7 @@ export function ResumeLibraryPage({ embedded = false } = {}) {
   const wsApplications = getEnrichedApplications(activeWorkspaceId);
 
   const rows = wsApplications.map((app) => {
-    const evaluation = evaluateCandidateScreening(app.candidate, app.job, wsJobs);
+    const evaluation = resolveApplicationScreening(app, wsJobs);
     return {
       ...app,
       evaluation,

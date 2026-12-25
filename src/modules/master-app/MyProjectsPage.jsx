@@ -158,7 +158,7 @@ export function MyProjectsPage() {
     try {
       if (editorMode === 'add') {
         const created = await addProject(payload);
-        toast.success(`Added "${created?.name || payload.name}" to My Projects.`);
+        toast.success(`Added "${created?.name || payload.name}" to My Software.`);
       } else if (editorMode === 'edit' && editingProject) {
         await updateProject(editingProject.id, payload);
         toast.success(`Updated "${payload.name}".`);
@@ -191,7 +191,7 @@ export function MyProjectsPage() {
     setSaving(true);
     try {
       await deleteProject(deletingProject.id);
-      toast.success(`Deleted "${deletingProject.name}" from My Projects.`);
+      toast.success(`Deleted "${deletingProject.name}" from My Software.`);
       setDeletingProject(null);
     } catch (err) {
       toast.error(err?.message || 'Failed to delete project.');
@@ -211,8 +211,8 @@ export function MyProjectsPage() {
   return (
     <div>
       <PageHeader
-        title="My Projects"
-        subtitle="Central Ashoka Group project directory for direct navigation and management."
+        title="My Software"
+        subtitle="Central Ashoka Group software & project directory for direct navigation and management."
         badge={<Badge tone="mint">{projects.length} projects</Badge>}
         actions={
           canManageProjects && (
@@ -562,7 +562,7 @@ export function MyProjectsPage() {
       >
         <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
           Are you sure you want to permanently remove <strong>{deletingProject?.name}</strong> from
-          My Projects?
+          My Software?
         </p>
       </Modal>
 

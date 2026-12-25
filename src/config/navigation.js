@@ -177,7 +177,7 @@ export const MASTER_NAV_ITEMS = [
   },
   {
     key: 'my-projects',
-    label: 'My Projects',
+    label: 'My Software',
     path: ROUTES.MASTER_PROJECTS,
     icon: FolderKanban,
     section: 'console',

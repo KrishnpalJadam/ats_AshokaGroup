@@ -23,7 +23,7 @@ import { ROUTES } from '../../../config/routes';
 import { useAtsData } from '../../../hooks/useAtsData';
 import { useWorkspace } from '../../../hooks/useWorkspace';
 import { SELECTION_DECISIONS } from '../../../types';
-import { evaluateCandidateScreening } from '../../../utils';
+import { resolveApplicationScreening } from '../../../utils';
 
 const DECISION_TONES = {
   [SELECTION_DECISIONS.PENDING]: 'warning',
@@ -52,7 +52,7 @@ export function SelectionApprovalsPage({ embedded = false } = {}) {
 
   const wsJobs = jobs.filter((j) => j.workspaceId === activeWorkspaceId);
   const wsApplications = getEnrichedApplications(activeWorkspaceId).map((app) => {
-    const screening = evaluateCandidateScreening(app.candidate, app.job, wsJobs);
+    const screening = resolveApplicationScreening(app, wsJobs);
     const appSubmissions = assessmentSubmissions.filter((s) => s.applicationId === app.id);
     const appInterviews = interviews.filter((i) => i.applicationId === app.id);
     const sel = selections.find((s) => s.applicationId === app.id);

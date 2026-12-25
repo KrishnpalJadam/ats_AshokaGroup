@@ -131,13 +131,13 @@ export function HrScreeningPage({ embedded = false } = {}) {
       if (res?.evaluation) {
         setGroqEvaluations((prev) => ({ ...prev, [app.id]: res.evaluation }));
         refreshAtsData();
-        const msg = `Groq AI screening completed for ${app.candidate?.fullName} (${res.evaluation.matchScore}% match${res.evaluation.resumeParsed ? ' • PDF/DOCX parsed' : ''}).`;
+        const msg = `AI screening completed for ${app.candidate?.fullName} (${res.evaluation.matchScore}% match${res.evaluation.resumeParsed ? ' • Resume parsed' : ''}).`;
         setActionNotice(msg);
         toast.success(msg);
       }
     } catch (err) {
       const msg =
-        err?.message || 'Groq AI analysis failed. Please check backend connection.';
+        err?.message || 'AI analysis failed. Please check backend connection.';
       setActionNotice(msg);
       toast.error(msg);
     } finally {
@@ -158,7 +158,7 @@ export function HrScreeningPage({ embedded = false } = {}) {
       <div className="master-notice-banner">
         <span>
           <Sparkles size={14} style={{ verticalAlign: 'middle', marginRight: 6, color: 'var(--color-green)' }} />
-          <strong>Groq AI Screening Assistant:</strong> Click &ldquo;Run Groq AI Analysis&rdquo; on
+          <strong>AI Screening Assistant:</strong> Click &ldquo;Run AI Analysis&rdquo; on
           any candidate for live AI match scoring, skill gap analysis, and tailored interview
           questions. Ashoka Group HR makes all final hiring decisions.
         </span>
@@ -331,7 +331,7 @@ export function HrScreeningPage({ embedded = false } = {}) {
                             color: 'var(--color-green)',
                           }}
                         >
-                          ({activeApp.evaluation.poweredBy})
+                          (AI Verified)
                         </span>
                       )}
                     </strong>
@@ -343,7 +343,7 @@ export function HrScreeningPage({ embedded = false } = {}) {
                         loading={analyzingId === activeApp.id}
                         onClick={() => handleRunGroqAnalysis(activeApp)}
                       >
-                        Run Groq AI Analysis
+                        Run AI Analysis
                       </Button>
                       <Badge
                         tone={
@@ -445,7 +445,7 @@ export function HrScreeningPage({ embedded = false } = {}) {
                       }}
                     >
                       <Sparkles size={13} />
-                      <span>Groq AI Summary</span>
+                      <span>AI Summary</span>
                     </div>
                     <p style={{ margin: 0 }}>{activeApp.evaluation.aiSummary}</p>
                     {Array.isArray(activeApp.evaluation.suggestedInterviewQuestions) &&
