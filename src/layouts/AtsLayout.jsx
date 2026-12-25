@@ -47,7 +47,7 @@ export function AtsLayout() {
     switchNotice,
     clearSwitchNotice,
   } = useWorkspace();
-  const { notificationLogs, candidates, markAllNotificationsRead } = useAtsData();
+  const { notificationLogs, candidates, markAllNotificationsRead, refreshAtsData } = useAtsData();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const navigate = useNavigate();
@@ -172,7 +172,10 @@ export function AtsLayout() {
               <button
                 type="button"
                 className="icon-btn-dark"
-                onClick={toggle}
+                onClick={() => {
+                  toggle();
+                  refreshAtsData();
+                }}
                 aria-label="Notifications"
               >
                 <Bell size={18} />
@@ -191,7 +194,10 @@ export function AtsLayout() {
                         type="button"
                         className="auth-link"
                         style={{ background: 'none', border: 'none', fontSize: 11.5 }}
-                        onClick={() => markAllNotificationsRead(activeWorkspaceId)}
+                        onClick={() => {
+                          markAllNotificationsRead(activeWorkspaceId);
+                          toast.success('All notifications marked as read.');
+                        }}
                       >
                         Mark read
                       </button>
@@ -199,30 +205,58 @@ export function AtsLayout() {
                   </div>
                 </div>
                 <div className="notif-menu__list">
-                  {wsNotificationLogs.map((item) => {
-                    const cand = candidates.find((c) => c.id === item.candidateId);
-                    return (
-                      <div
-                        key={item.id}
-                        className={`notif-item ${item.unread ? 'notif-item--unread' : ''}`}
-                      >
-                        <span
-                          className={`notif-item__dot ${item.unread ? '' : 'notif-item__dot--read'
-                            }`}
-                        />
-                        <div>
-                          <div className="notif-item__title">
-                            {item.eventType} &middot; {item.channel}
+                  {wsNotificationLogs.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '18px 14px',
+                        textAlign: 'center',
+                        fontSize: 12.5,
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      No notifications yet in {activeWorkspace?.shortName || 'this workspace'}.
+                    </div>
+                  ) : (
+                    wsNotificationLogs.map((item) => {
+                      const cand = candidates.find((c) => c.id === item.candidateId);
+                      const targetRoute = item.candidateId
+                        ? `/ats/candidates/${item.candidateId}`
+                        : ROUTES.ATS_NOTIFICATIONS;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`notif-item ${item.unread ? 'notif-item--unread' : ''}`}
+                          style={{
+                            width: '100%',
+                            textAlign: 'left',
+                            background: 'transparent',
+                            border: 'none',
+                            cursor: 'pointer',
+                          }}
+                          onClick={() => {
+                            close();
+                            navigate(targetRoute);
+                          }}
+                        >
+                          <span
+                            className={`notif-item__dot ${item.unread ? '' : 'notif-item__dot--read'
+                              }`}
+                          />
+                          <div>
+                            <div className="notif-item__title">
+                              {item.eventType} &middot; {item.channel}
+                            </div>
+                            <div className="notif-item__desc">
+                              {cand?.fullName ? `${cand.fullName}: ` : ''}
+                              {item.messagePreview}
+                            </div>
+                            <div className="notif-item__time">{formatDateTime(item.sentAt)}</div>
                           </div>
-                          <div className="notif-item__desc">
-                            {cand?.fullName ? `${cand.fullName}: ` : ''}
-                            {item.messagePreview}
-                          </div>
-                          <div className="notif-item__time">{formatDateTime(item.sentAt)}</div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
                 <Link
                   to={ROUTES.ATS_NOTIFICATIONS}

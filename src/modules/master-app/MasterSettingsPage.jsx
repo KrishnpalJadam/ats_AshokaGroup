@@ -1,22 +1,26 @@
-import { Building2, RotateCcw, Settings, ShieldCheck } from 'lucide-react';
+import { Building2, FolderKanban, RefreshCw, Settings, Users } from 'lucide-react';
 import { useState } from 'react';
-import { Badge, Button, Card, Modal, PageHeader } from '../../components';
-import { useAuth } from '../../hooks/useAuth';
+import { Link } from 'react-router-dom';
+import { Badge, Button, Card, PageHeader } from '../../components';
+import { ROUTES } from '../../config/routes';
 import { useMasterApp } from '../../hooks/useMasterApp';
-import { isSuperAdmin } from '../../utils';
+import { useToast } from '../../hooks/useToast';
 
 export function MasterSettingsPage() {
-  const { user } = useAuth();
-  const { projects, employees, activities, resetMasterDemoData } = useMasterApp();
-  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-  const [resetDone, setResetDone] = useState(false);
+  const { projects, employees, refreshMasterData } = useMasterApp();
+  const toast = useToast();
+  const [refreshing, setRefreshing] = useState(false);
 
-  const superAdmin = isSuperAdmin(user);
-
-  const handleReset = () => {
-    resetMasterDemoData();
-    setConfirmResetOpen(false);
-    setResetDone(true);
+  const handleSync = async () => {
+    setRefreshing(true);
+    try {
+      await refreshMasterData();
+      toast.success('Master App settings & directory synced with database.');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to sync Master App data.');
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
@@ -25,16 +29,18 @@ export function MasterSettingsPage() {
         title="Settings"
         subtitle="Master App organization policies, project directory controls, and ATS user governance."
         badge={<Badge tone="navy">Master App</Badge>}
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<RefreshCw size={14} />}
+            loading={refreshing}
+            onClick={handleSync}
+          >
+            Sync Data
+          </Button>
+        }
       />
-
-      {resetDone && (
-        <div className="workspace-notice" role="status">
-          <span>
-            Master App mock data (projects, ATS employees, and recent activities) has been restored
-            to default settings.
-          </span>
-        </div>
-      )}
 
       <div className="settings-grid">
         <Card title="Central Project Management Policy" icon={<Settings size={17} />}>
@@ -57,10 +63,16 @@ export function MasterSettingsPage() {
             </div>
           </div>
           <p style={{ marginTop: 14, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-            Projects listed in My Projects (Ashoka Group, TeaMax Cafe, London Kids Preschool,
-            Alphabetz International Preschool) provide central Super Admin navigation without storing
-            credentials or automatically assigning projects to employees.
+            Projects listed in My Projects provide central navigation to live Ashoka Group websites
+            and portals without storing credentials.
           </p>
+          <div style={{ marginTop: 12 }}>
+            <Link to={ROUTES.MASTER_PROJECTS}>
+              <Button variant="secondary" size="sm" leftIcon={<FolderKanban size={14} />}>
+                Manage Projects
+              </Button>
+            </Link>
+          </div>
         </Card>
 
         <Card title="ATS User &amp; Permission Governance" icon={<Building2 size={17} />}>
@@ -79,39 +91,22 @@ export function MasterSettingsPage() {
             </div>
             <div>
               <div className="detail-item__label">Delete Authority</div>
-              <div className="detail-item__value">Super Admin Exclusive</div>
+              <div className="detail-item__value">Super Admin &amp; HR Governance</div>
             </div>
           </div>
           <p style={{ marginTop: 14, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
             Employee creation in Users &amp; Permissions assigns ATS access using the 7 recruitment
-            roles and 9 ATS module permission sets (View, Create, Edit). Delete authority remains
-            restricted to Super Admin.
+            roles and 9 ATS module permission sets (View, Create, Edit).
           </p>
+          <div style={{ marginTop: 12 }}>
+            <Link to={ROUTES.MASTER_USERS}>
+              <Button variant="secondary" size="sm" leftIcon={<Users size={14} />}>
+                Manage Users &amp; Permissions
+              </Button>
+            </Link>
+          </div>
         </Card>
       </div>
-
-
-      <Modal
-        open={confirmResetOpen}
-        onClose={() => setConfirmResetOpen(false)}
-        title="Reset Master App Mock Data?"
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirmResetOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={handleReset}>
-              Restore Defaults
-            </Button>
-          </>
-        }
-      >
-        <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-          This will discard custom project edits, newly invited ATS employees, and activity logs
-          stored in your browser.
-        </p>
-      </Modal>
     </div>
   );
 }

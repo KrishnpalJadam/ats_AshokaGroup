@@ -3,13 +3,16 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Input } from '../../components';
 import { ROUTES } from '../../config/routes';
+import { useToast } from '../../hooks/useToast';
 import { apiRequest } from '../../services/api';
 import { isValidEmail } from '../../utils';
 
 export function ForgotPasswordPage() {
+  const toast = useToast();
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
   const [resetToken, setResetToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -30,9 +33,13 @@ export function ForgotPasswordPage() {
         auth: false,
       });
       setResetToken(res?.resetToken || '');
+      setEmailSent(Boolean(res?.emailSent));
       setSubmitted(true);
+      toast.success(res?.message || 'Password reset instructions ready.');
     } catch (err) {
-      setError(err.message || 'Unable to process password reset request.');
+      const msg = err.message || 'Unable to process password reset request.';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -57,15 +64,19 @@ export function ForgotPasswordPage() {
           <div className="auth-alert auth-alert--success" role="status">
             <CheckCircle2 size={17} style={{ flexShrink: 0, marginTop: 2 }} />
             <span>
-              Reset token generated. Use the button below to continue to the Reset Password screen.
+              {emailSent
+                ? `A password reset link has been emailed to ${email}. Check your inbox (and spam folder).`
+                : 'Reset token generated. Use the button below to continue to the Reset Password screen.'}
             </span>
           </div>
 
-          <Link to={resetHref}>
-            <Button variant="primary" size="lg" fullWidth>
-              Proceed to Reset Password
-            </Button>
-          </Link>
+          {resetToken && (
+            <Link to={resetHref}>
+              <Button variant="primary" size="lg" fullWidth>
+                Proceed to Reset Password
+              </Button>
+            </Link>
+          )}
 
           <Link to={ROUTES.LOGIN}>
             <Button variant="secondary" size="md" fullWidth leftIcon={<ArrowLeft size={16} />}>
@@ -104,8 +115,8 @@ export function ForgotPasswordPage() {
           leftIcon={<Mail size={16} />}
         />
 
-        <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
-          {submitting ? 'Sending...' : 'Send Reset Link'}
+        <Button type="submit" variant="primary" size="lg" fullWidth loading={submitting}>
+          Send Reset Link
         </Button>
       </form>
 

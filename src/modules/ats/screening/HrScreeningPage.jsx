@@ -38,6 +38,7 @@ export function HrScreeningPage({ embedded = false } = {}) {
     getEnrichedApplications,
     updateApplicationStage,
     reassignApplicationJob,
+    refreshAtsData,
   } = useAtsData();
 
   const [search, setSearch] = useState('');
@@ -56,6 +57,9 @@ export function HrScreeningPage({ embedded = false } = {}) {
     ...app,
     evaluation:
       groqEvaluations[app.id] ||
+      (app.screeningAnalysis && typeof app.screeningAnalysis === 'object'
+        ? app.screeningAnalysis
+        : null) ||
       evaluateCandidateScreening(app.candidate, app.job, wsJobs),
   }));
 
@@ -126,7 +130,8 @@ export function HrScreeningPage({ embedded = false } = {}) {
       });
       if (res?.evaluation) {
         setGroqEvaluations((prev) => ({ ...prev, [app.id]: res.evaluation }));
-        const msg = `Groq AI screening completed for ${app.candidate?.fullName} (${res.evaluation.matchScore}% match).`;
+        refreshAtsData();
+        const msg = `Groq AI screening completed for ${app.candidate?.fullName} (${res.evaluation.matchScore}% match${res.evaluation.resumeParsed ? ' • PDF/DOCX parsed' : ''}).`;
         setActionNotice(msg);
         toast.success(msg);
       }
@@ -366,6 +371,53 @@ export function HrScreeningPage({ embedded = false } = {}) {
                       }}
                     />
                   </div>
+
+                  {activeApp.evaluation.scoreBreakdown && (
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                        gap: 8,
+                        marginTop: 10,
+                      }}
+                    >
+                      {[
+                        {
+                          label: 'Skills (40%)',
+                          val: activeApp.evaluation.scoreBreakdown.skillsScore,
+                        },
+                        {
+                          label: 'Role Fit (30%)',
+                          val: activeApp.evaluation.scoreBreakdown.roleAlignmentScore,
+                        },
+                        {
+                          label: 'Experience (20%)',
+                          val: activeApp.evaluation.scoreBreakdown.experienceScore,
+                        },
+                        {
+                          label: 'Domain (10%)',
+                          val: activeApp.evaluation.scoreBreakdown.domainFitScore,
+                        },
+                      ].map((metric) => (
+                        <div
+                          key={metric.label}
+                          style={{
+                            padding: '7px 10px',
+                            borderRadius: 8,
+                            background: 'var(--bg-subtle, #F8FAFC)',
+                            border: '1px solid var(--border-subtle, #E2E8F0)',
+                          }}
+                        >
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                            {metric.label}
+                          </div>
+                          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-navy)' }}>
+                            {metric.val ?? 0}%
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Groq AI Summary & Suggested Interview Questions */}

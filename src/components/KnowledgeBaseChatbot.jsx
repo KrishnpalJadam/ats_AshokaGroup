@@ -2,6 +2,7 @@ import {
   Bot,
   FileText,
   FileUp,
+  Loader2,
   MessageSquare,
   RotateCcw,
   Send,
@@ -9,7 +10,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useWorkspace } from '../hooks/useWorkspace';
+import { apiRequest } from '../services/api';
 import { Badge } from './Badge';
 
 const INITIAL_PDF_DOCS = [
@@ -37,20 +41,43 @@ const INITIAL_PDF_DOCS = [
 ];
 
 const QUICK_PROMPTS = [
-  'How to approve a requisition?',
-  'How to upload an Offer Letter?',
-  'How to move candidate in Pipeline?',
-  'How to switch workspaces?',
+  'How can I add a new job?',
+  'How to schedule an interview?',
+  'How to add a candidate manually?',
+  'How to start onboarding after offer?',
 ];
+
+const AI_AVATAR_URL = '/images/ai-assistant-avatar.jpg';
 
 const INITIAL_MESSAGES = [
   {
     id: 'msg-welcome',
     sender: 'bot',
-    text: 'Hi! I am your Ashoka ATS Help Assistant.\n\nAsk any question if you are stuck anywhere in the ATS, or open the Knowledge Base PDFs tab to upload solution PDFs for your team.',
-    sourcePdf: 'Ashoka_ATS_User_Guide_v1.pdf',
+    text: 'Hi! I am Asha, your Ashoka ATS AI Assistant.\n\nAsk me anything about using the platform — adding jobs, scheduling interviews, AI screening, offers & onboarding, workspaces, or HR tips!',
+    sourcePdf: 'Asha • Ashoka ATS Guide',
   },
 ];
+
+function renderFormattedText(text = '') {
+  const lines = String(text || '').split('\n');
+  return lines.map((rawLine, lineIdx) => {
+    const cleanedLine = rawLine
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/^\s*[-*]\s+/, '• ');
+    const parts = cleanedLine.split(/(\*\*[^*]+\*\*)/g);
+    return (
+      <span key={lineIdx}>
+        {parts.map((part, partIdx) => {
+          if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+            return <strong key={partIdx}>{part.slice(2, -2)}</strong>;
+          }
+          return <span key={partIdx}>{part.replace(/\*\*/g, '')}</span>;
+        })}
+        {lineIdx < lines.length - 1 ? '\n' : null}
+      </span>
+    );
+  });
+}
 
 function formatFileSize(bytes) {
   if (!bytes || Number.isNaN(Number(bytes))) return '';
@@ -98,30 +125,76 @@ function buildMockAssistantReply(query, pdfDocs) {
 }
 
 export function KnowledgeBaseChatbot() {
+  const { activeWorkspace } = useWorkspace();
+  const location = useLocation();
+  const messagesEndRef = useRef(null);
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('chat'); // 'chat' | 'pdfs'
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
+  const [thinking, setThinking] = useState(false);
   const [pdfDocs, setPdfDocs] = useState(INITIAL_PDF_DOCS);
   const [uploadNotice, setUploadNotice] = useState('');
 
-  const handleSendQuestion = (questionText) => {
-    const cleanText = (questionText ?? input).trim();
-    if (!cleanText) return;
+  useEffect(() => {
+    if (isOpen) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, thinking, isOpen]);
 
-    const reply = buildMockAssistantReply(cleanText, pdfDocs);
+  const handleSendQuestion = async (questionText) => {
+    const cleanText = (questionText ?? input).trim();
+    if (!cleanText || thinking) return;
+
     const now = Date.now();
-    setMessages((prev) => [
-      ...prev,
-      { id: `msg-u-${now}`, sender: 'user', text: cleanText },
-      {
-        id: `msg-b-${now + 1}`,
-        sender: 'bot',
-        text: reply.text,
-        sourcePdf: reply.sourcePdf,
-      },
-    ]);
+    const userMsg = { id: `msg-u-${now}`, sender: 'user', text: cleanText };
+    const nextHistory = messages
+      .filter((m) => m.id !== 'msg-welcome')
+      .slice(-6)
+      .map((m) => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        content: m.text,
+      }));
+
+    setMessages((prev) => [...prev, userMsg]);
     setInput('');
+    setThinking(true);
+
+    try {
+      const res = await apiRequest('/ats/ai/chat', {
+        method: 'POST',
+        body: {
+          message: cleanText,
+          history: nextHistory,
+          context: `Workspace: ${activeWorkspace?.name || 'Ashoka Internal'}, Current page: ${location.pathname}`,
+        },
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-b-${Date.now()}`,
+          sender: 'bot',
+          text: res?.reply || 'I could not generate a response right now. Please try again.',
+          sourcePdf: res?.poweredBy ? `${res.poweredBy} • Ashoka ATS Guide` : 'Groq AI',
+        },
+      ]);
+    } catch (err) {
+      const fallback = buildMockAssistantReply(cleanText, pdfDocs);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-b-${Date.now()}`,
+          sender: 'bot',
+          text:
+            err?.message && !fallback.text.startsWith('Here is a UI preview')
+              ? fallback.text
+              : `Unable to reach the assistant right now (${err?.message || 'network error'}). Please try again shortly.`,
+          sourcePdf: 'Fallback Guide',
+        },
+      ]);
+    } finally {
+      setThinking(false);
+    }
   };
 
   const handlePdfUpload = (event) => {
@@ -155,13 +228,45 @@ export function KnowledgeBaseChatbot() {
           {/* Header */}
           <div className="kb-header">
             <div className="kb-header__brand">
-              <div className="kb-header__avatar">
-                <Bot size={18} />
+              <div
+                className="kb-header__avatar"
+                style={{
+                  position: 'relative',
+                  padding: 0,
+                  overflow: 'visible',
+                  background: '#E2F3EA',
+                }}
+              >
+                <img
+                  src={AI_AVATAR_URL}
+                  alt="Asha — Ashoka AI Assistant"
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    display: 'block',
+                    border: '2px solid rgba(167, 243, 208, 0.85)',
+                  }}
+                />
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    right: -1,
+                    bottom: -1,
+                    width: 10,
+                    height: 10,
+                    borderRadius: '50%',
+                    background: '#22C55E',
+                    border: '2px solid #172B40',
+                  }}
+                />
               </div>
               <div>
-                <div className="kb-header__title">ATS Knowledge Assistant</div>
+                <div className="kb-header__title">Asha &middot; Ashoka AI</div>
                 <div className="kb-header__sub">
-                  {pdfDocs.length} solution PDF{pdfDocs.length === 1 ? '' : 's'} loaded
+                  Online &middot; HR &amp; ATS Assistant
                 </div>
               </div>
             </div>
@@ -221,15 +326,18 @@ export function KnowledgeBaseChatbot() {
                     key={msg.id}
                     className={`kb-msg ${msg.sender === 'user' ? 'kb-msg--user' : 'kb-msg--bot'}`}
                   >
-                    <div>{msg.text}</div>
-                    {msg.sender === 'bot' && msg.sourcePdf && (
-                      <div className="kb-msg__source">
-                        <FileText size={11} />
-                        <span>{msg.sourcePdf}</span>
-                      </div>
-                    )}
+                    <div style={{ whiteSpace: 'pre-wrap' }}>{renderFormattedText(msg.text)}</div>
                   </div>
                 ))}
+                {thinking && (
+                  <div className="kb-msg kb-msg--bot">
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <Loader2 size={14} className="btn-spinner" />
+                      <span>Thinking...</span>
+                    </div>
+                  </div>
+                )}
+                <div ref={messagesEndRef} />
               </div>
 
               <div className="kb-prompts" aria-label="Quick help prompts">
@@ -238,6 +346,7 @@ export function KnowledgeBaseChatbot() {
                     key={prompt}
                     type="button"
                     className="kb-prompt-chip"
+                    disabled={thinking}
                     onClick={() => handleSendQuestion(prompt)}
                   >
                     {prompt}
@@ -264,8 +373,9 @@ export function KnowledgeBaseChatbot() {
                 <input
                   type="text"
                   className="kb-composer__input"
-                  placeholder="Ask where you are stuck in ATS..."
+                  placeholder={thinking ? 'Asha is thinking...' : 'Ask where you are stuck in ATS...'}
                   value={input}
+                  disabled={thinking}
                   onChange={(e) => setInput(e.target.value)}
                 />
                 <button
@@ -359,15 +469,30 @@ export function KnowledgeBaseChatbot() {
       <button
         type="button"
         className="kb-fab"
-        aria-label={isOpen ? 'Close ATS Help Chatbot' : 'Open ATS Help Chatbot'}
+        aria-label={isOpen ? 'Close Asha AI Assistant' : 'Open Asha AI Assistant'}
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
       >
-        <span className="kb-fab__icon">
-          {isOpen ? <X size={17} /> : <Bot size={18} />}
+        <span className="kb-fab__icon" style={{ padding: 0, overflow: 'visible' }}>
+          {isOpen ? (
+            <X size={17} />
+          ) : (
+            <img
+              src={AI_AVATAR_URL}
+              alt="Asha AI"
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                display: 'block',
+                border: '1.5px solid rgba(255,255,255,0.85)',
+              }}
+            />
+          )}
           {!isOpen && <span className="kb-fab__dot" aria-hidden="true" />}
         </span>
-        <span>{isOpen ? '' : 'Help?'}</span>
+        <span>{isOpen ? '' : 'Ask Asha'}</span>
       </button>
     </>
   );

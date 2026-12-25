@@ -104,23 +104,36 @@ export function MasterAppLayout() {
                   <Badge tone="mint">{activities.length} total</Badge>
                 </div>
                 <div className="notif-menu__list">
-                  {recentPreview.map((item) => (
-                    <div key={item.id} className="notif-item">
-                      <span className="notif-item__dot" />
-                      <div>
-                        <div className="notif-item__title">{item.action}</div>
-                        <div className="notif-item__desc">{item.description}</div>
-                        <div className="notif-item__time">{formatDateTime(item.timestamp)}</div>
-                      </div>
+                  {recentPreview.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '18px 14px',
+                        textAlign: 'center',
+                        fontSize: 12.5,
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      No recent governance events yet.
                     </div>
-                  ))}
+                  ) : (
+                    recentPreview.map((item) => (
+                      <div key={item.id} className="notif-item">
+                        <span className="notif-item__dot" />
+                        <div>
+                          <div className="notif-item__title">{item.action}</div>
+                          <div className="notif-item__desc">{item.description}</div>
+                          <div className="notif-item__time">{formatDateTime(item.timestamp)}</div>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
                 <Link
-                  to={ROUTES.MASTER_DASHBOARD}
+                  to={ROUTES.MASTER_ACTIVITIES}
                   className="notif-menu__footer"
                   onClick={close}
                 >
-                  View Dashboard Activity
+                  View All Activities
                 </Link>
               </div>
             )}
