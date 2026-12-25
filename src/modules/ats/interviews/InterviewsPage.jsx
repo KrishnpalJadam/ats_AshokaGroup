@@ -28,6 +28,7 @@ import {
   StatCard,
 } from '../../../components';
 import { useAtsData } from '../../../hooks/useAtsData';
+import { useToast } from '../../../hooks/useToast';
 import { useWorkspace } from '../../../hooks/useWorkspace';
 import {
   INTERVIEW_RECOMMENDATIONS,
@@ -79,6 +80,10 @@ export function InterviewsPage() {
   const [roundFilter, setRoundFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [notice, setNotice] = useState('');
+  const toast = useToast();
+  const [submittingSchedule, setSubmittingSchedule] = useState(false);
+  const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  const [deletingInterviewerId, setDeletingInterviewerId] = useState('');
 
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleForm, setScheduleForm] = useState({
@@ -165,7 +170,8 @@ export function InterviewsPage() {
 
   const handleScheduleSubmit = (event) => {
     event.preventDefault();
-    if (!scheduleForm.applicationId || !scheduleForm.interviewerId) return;
+    if (!scheduleForm.applicationId || !scheduleForm.interviewerId || submittingSchedule) return;
+    setSubmittingSchedule(true);
     const chosen = activeInterviewers.find((i) => i.id === scheduleForm.interviewerId);
     scheduleInterview({
       ...scheduleForm,
@@ -173,11 +179,12 @@ export function InterviewsPage() {
       interviewerEmail: chosen?.email || '',
     });
     setScheduleOpen(false);
-    setNotice(
-      chosen?.email
-        ? `Scheduled ${scheduleForm.round} interview on ${scheduleForm.date}. Invite email with meeting link logged for ${chosen.name} (${chosen.email}) and candidate.`
-        : `Scheduled ${scheduleForm.round} interview on ${scheduleForm.date}.`,
-    );
+    setSubmittingSchedule(false);
+    const msg = chosen?.email
+      ? `Scheduled ${scheduleForm.round} interview on ${scheduleForm.date}. Invite email with meeting link sent to ${chosen.name} (${chosen.email}) & candidate.`
+      : `Scheduled ${scheduleForm.round} interview on ${scheduleForm.date}.`;
+    setNotice(msg);
+    toast.success(msg);
   };
 
   const resetInterviewerForm = () => {
@@ -220,23 +227,30 @@ export function InterviewsPage() {
     try {
       if (editingInterviewerId) {
         await updateInterviewer(editingInterviewerId, interviewerForm);
-        setNotice(`Updated interviewer ${interviewerForm.name.trim()}.`);
+        const msg = `Updated interviewer ${interviewerForm.name.trim()}.`;
+        setNotice(msg);
+        toast.success(msg);
       } else {
         const created = await createInterviewer(interviewerForm);
         if (created && scheduleOpen) {
           setScheduleForm((prev) => ({ ...prev, interviewerId: created.id }));
         }
-        setNotice(`Added interviewer ${interviewerForm.name.trim()} to the dynamic list.`);
+        const msg = `Added interviewer ${interviewerForm.name.trim()} to the dynamic list.`;
+        setNotice(msg);
+        toast.success(msg);
       }
       resetInterviewerForm();
     } catch (err) {
-      setInterviewerError(err?.message || 'Failed to save interviewer.');
+      const msg = err?.message || 'Failed to save interviewer.';
+      setInterviewerError(msg);
+      toast.error(msg);
     } finally {
       setSavingInterviewer(false);
     }
   };
 
   const handleDeleteInterviewer = async (item) => {
+    setDeletingInterviewerId(item.id);
     try {
       await deleteInterviewer(item.id);
       if (editingInterviewerId === item.id) {
@@ -246,9 +260,15 @@ export function InterviewsPage() {
         const remaining = activeInterviewers.filter((i) => i.id !== item.id);
         setScheduleForm((prev) => ({ ...prev, interviewerId: remaining[0]?.id || '' }));
       }
-      setNotice(`Removed interviewer ${item.name}.`);
+      const msg = `Removed interviewer ${item.name}.`;
+      setNotice(msg);
+      toast.success(msg);
     } catch (err) {
-      setInterviewerError(err?.message || 'Failed to delete interviewer.');
+      const msg = err?.message || 'Failed to delete interviewer.';
+      setInterviewerError(msg);
+      toast.error(msg);
+    } finally {
+      setDeletingInterviewerId('');
     }
   };
 
@@ -271,11 +291,13 @@ export function InterviewsPage() {
 
   const handleFeedbackSubmit = (event) => {
     event.preventDefault();
-    if (!feedbackTarget) return;
+    if (!feedbackTarget || submittingFeedback) return;
+    setSubmittingFeedback(true);
     submitInterviewFeedback(feedbackTarget.id, feedbackForm);
-    setNotice(
-      `Saved ${feedbackTarget.round} feedback for ${feedbackTarget.candidate?.fullName} (${feedbackForm.recommendation}).`,
-    );
+    const msg = `Saved ${feedbackTarget.round} feedback for ${feedbackTarget.candidate?.fullName} (${feedbackForm.recommendation}).`;
+    setNotice(msg);
+    toast.success(msg);
+    setSubmittingFeedback(false);
     setFeedbackTarget(null);
   };
 
@@ -482,7 +504,13 @@ export function InterviewsPage() {
             <Button variant="secondary" onClick={() => setScheduleOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" form="schedule-interview-form" variant="primary">
+            <Button
+              type="submit"
+              form="schedule-interview-form"
+              variant="primary"
+              loading={submittingSchedule}
+              disabled={!scheduleForm.applicationId || !scheduleForm.interviewerId}
+            >
               Schedule Interview
             </Button>
           </>
@@ -627,7 +655,12 @@ export function InterviewsPage() {
             <Button variant="secondary" onClick={() => setFeedbackTarget(null)}>
               Cancel
             </Button>
-            <Button type="submit" form="interview-feedback-form" variant="primary">
+            <Button
+              type="submit"
+              form="interview-feedback-form"
+              variant="primary"
+              loading={submittingFeedback}
+            >
               Save Feedback
             </Button>
           </>
@@ -816,13 +849,9 @@ export function InterviewsPage() {
                 variant="primary"
                 size="sm"
                 leftIcon={<UserPlus size={14} />}
-                disabled={savingInterviewer}
+                loading={savingInterviewer}
               >
-                {savingInterviewer
-                  ? 'Saving...'
-                  : editingInterviewerId
-                    ? 'Update Interviewer'
-                    : 'Add Interviewer'}
+                {editingInterviewerId ? 'Update Interviewer' : 'Add Interviewer'}
               </Button>
             </div>
           </form>
@@ -896,6 +925,7 @@ export function InterviewsPage() {
                         type="button"
                         className="icon-action-btn"
                         title="Delete interviewer"
+                        disabled={deletingInterviewerId === item.id}
                         onClick={() => handleDeleteInterviewer(item)}
                       >
                         <Trash2 size={14} />

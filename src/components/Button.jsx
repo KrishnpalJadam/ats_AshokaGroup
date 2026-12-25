@@ -1,3 +1,5 @@
+import { Loader2 } from 'lucide-react';
+
 export function Button({
   children,
   type = 'button',
@@ -22,10 +24,16 @@ export function Button({
     .join(' ');
 
   return (
-    <button type={type} className={classes} disabled={disabled || loading} {...rest}>
-      {leftIcon}
+    <button
+      type={type}
+      className={classes}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      {...rest}
+    >
+      {loading ? <Loader2 size={15} className="btn-spinner" aria-hidden="true" /> : leftIcon}
       <span>{loading ? 'Please wait...' : children}</span>
-      {rightIcon}
+      {!loading && rightIcon}
     </button>
   );
 }

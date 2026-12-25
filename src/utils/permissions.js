@@ -3,7 +3,8 @@ import { ATS_PERMISSION_MODULES, USER_ROLES, WORKSPACE_IDS } from '../types';
 
 export function getUserPermissions(user) {
   if (!user || !user.role) return [];
-  return ROLE_PERMISSIONS[user.role] || [];
+  const normalizedRole = String(user.role).toUpperCase();
+  return ROLE_PERMISSIONS[normalizedRole] || ROLE_PERMISSIONS[user.role] || [];
 }
 
 export function hasPermission(user, permission) {
@@ -18,14 +19,15 @@ export function canAccessWorkspace(user, workspaceId) {
 }
 
 export function isSuperAdmin(user) {
-  return user?.role === USER_ROLES.SUPER_ADMIN;
+  return String(user?.role || '').toUpperCase() === USER_ROLES.SUPER_ADMIN;
 }
 
 export function canManageUsers(user) {
+  const role = String(user?.role || '').toUpperCase();
   return (
-    isSuperAdmin(user) ||
-    user?.role === USER_ROLES.HR_MANAGER ||
-    user?.role === USER_ROLES.HR_HEAD
+    role === USER_ROLES.SUPER_ADMIN ||
+    role === USER_ROLES.HR_MANAGER ||
+    role === USER_ROLES.HR_HEAD
   );
 }
 

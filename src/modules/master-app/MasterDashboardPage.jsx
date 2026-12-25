@@ -5,7 +5,6 @@ import {
   ExternalLink,
   FolderKanban,
   History,
-  UserCheck,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -14,7 +13,7 @@ import { Badge, Button, Card, Modal, PageHeader, Pagination, StatCard } from '..
 import { ROUTES } from '../../config/routes';
 import { useAuth } from '../../hooks/useAuth';
 import { useMasterApp } from '../../hooks/useMasterApp';
-import { ACTIVITY_CATEGORIES, PROJECT_STATUSES, USER_STATUSES } from '../../types';
+import { ACTIVITY_CATEGORIES, PROJECT_STATUSES } from '../../types';
 import { canManageUsers, formatDateTime, isSuperAdmin } from '../../utils';
 
 const CATEGORY_TONES = {
@@ -29,15 +28,15 @@ export function MasterDashboardPage() {
   const { user } = useAuth();
   const { projects, employees, activities } = useMasterApp();
   const [activityPage, setActivityPage] = useState(1);
+  const [projectPage, setProjectPage] = useState(1);
   const [comingSoonProject, setComingSoonProject] = useState(null);
 
   const superAdmin = isSuperAdmin(user);
   const userManager = canManageUsers(user);
 
-  const activeUsersCount = employees.filter(
-    (emp) => emp.status === USER_STATUSES.ACTIVE,
-  ).length;
-  const activeProjects = projects.filter((proj) => proj.status === PROJECT_STATUSES.ACTIVE);
+  const isProjectActive = (proj) =>
+    String(proj?.status || '').toUpperCase() === PROJECT_STATUSES.ACTIVE;
+  const activeProjects = projects.filter(isProjectActive);
 
   const ACTIVITY_PAGE_SIZE = 5;
   const totalActivityPages = Math.max(1, Math.ceil(activities.length / ACTIVITY_PAGE_SIZE));
@@ -47,8 +46,16 @@ export function MasterDashboardPage() {
     safeActivityPage * ACTIVITY_PAGE_SIZE,
   );
 
+  const PROJECT_PAGE_SIZE = 4;
+  const totalProjectPages = Math.max(1, Math.ceil(projects.length / PROJECT_PAGE_SIZE));
+  const safeProjectPage = Math.min(projectPage, totalProjectPages);
+  const paginatedProjects = projects.slice(
+    (safeProjectPage - 1) * PROJECT_PAGE_SIZE,
+    safeProjectPage * PROJECT_PAGE_SIZE,
+  );
+
   const handleOpenProject = (proj) => {
-    if (proj.status === PROJECT_STATUSES.ACTIVE && proj.url && proj.url.trim()) {
+    if (isProjectActive(proj) && proj.url && proj.url.trim()) {
       window.open(proj.url.trim(), '_blank', 'noopener,noreferrer');
       return;
     }
@@ -90,12 +97,6 @@ export function MasterDashboardPage() {
           value={String(employees.length)}
           icon={<Users size={20} />}
           tone="info"
-        />
-        <StatCard
-          label="Active Users"
-          value={String(activeUsersCount)}
-          icon={<UserCheck size={20} />}
-          tone="mint"
         />
         <StatCard
           label="Total Projects"
@@ -161,8 +162,8 @@ export function MasterDashboardPage() {
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {projects.map((proj) => {
-              const isActive = proj.status === PROJECT_STATUSES.ACTIVE;
+            {paginatedProjects.map((proj) => {
+              const isActive = isProjectActive(proj);
               const hasUrl = Boolean(proj.url && proj.url.trim());
               return (
                 <div
@@ -242,6 +243,16 @@ export function MasterDashboardPage() {
               );
             })}
           </div>
+
+          <Pagination
+            totalItems={projects.length}
+            currentPage={safeProjectPage}
+            pageSize={PROJECT_PAGE_SIZE}
+            pageSizeOptions={null}
+            onPageChange={setProjectPage}
+            itemLabel="projects"
+            compact
+          />
         </Card>
       </div>
 
