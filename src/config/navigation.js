@@ -147,7 +147,7 @@ export const ATS_NAV_ITEMS = [
 export const PORTAL_LINKS = [
   {
     key: 'my-software',
-    label: 'My Software',
+    label: 'My Projects',
     path: ROUTES.ATS_MY_SOFTWARE,
     icon: LayoutGrid,
   },

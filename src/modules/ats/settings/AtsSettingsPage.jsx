@@ -170,7 +170,7 @@ export function AtsSettingsPage() {
         >
           Company &amp; Notification Settings
         </button>
-        <button
+        {/* <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'brands'}
@@ -178,7 +178,7 @@ export function AtsSettingsPage() {
           onClick={() => setActiveTab('brands')}
         >
           Brand Management ({brands.length})
-        </button>
+        </button> */}
 
       </div>
 
